@@ -24,23 +24,34 @@ if [ ! -x /tmp/cloudflared ]; then
   chmod +x /tmp/cloudflared
 fi
 
+MODE="${MODE:-auto}"
+if [ "$MODE" = "auto" ]; then
+  if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
+    MODE="gpu"
+  else
+    MODE="cpu"
+  fi
+fi
+
 if [ "$MODE" = "cpu" ]; then
-  echo "[3/5] Configuring CPU-only + Low-RAM staged mode (Q8_0, loop=1, no-drafter, AB3 15 steps, up to 4m)..."
+  LOGICAL_CORES="$(nproc 2>/dev/null || echo 4)"
+  echo "[3/5] No GPU detected — CPU staged mode (all ${LOGICAL_CORES} cores, Q8_0, loop=1, no-drafter, up to 4m)..."
   export ACEMUSIC_FORCE_CPU=1
   export ACEMUSIC_LOW_RAM=1
   export ACEMUSIC_LOOP_DEPTH=1
+  export ACEMUSIC_SKIP_WARMUP=1
+  export ACEMUSIC_CPU_THREADS="$LOGICAL_CORES"
+  export OMP_NUM_THREADS="$LOGICAL_CORES"
+  export MKL_NUM_THREADS="$LOGICAL_CORES"
+  export OPENBLAS_NUM_THREADS="$LOGICAL_CORES"
+  export NUMEXPR_NUM_THREADS="$LOGICAL_CORES"
   export OMP_WAIT_POLICY=PASSIVE
-  LOGICAL_CORES="$(nproc 2>/dev/null || echo 4)"
-  if [ "$LOGICAL_CORES" -gt 2 ]; then
-    export ACEMUSIC_CPU_THREADS="$((LOGICAL_CORES / 2))"
-  else
-    export ACEMUSIC_CPU_THREADS="$LOGICAL_CORES"
-  fi
   BACKEND_ARGS="--backend cpp --staged --bits 8 --loop-depth 1 --draft-text 0 --draft-music 0 --fixed-window"
 else
-  echo "[3/5] Configuring GPU accelerated mode..."
+  echo "[3/5] GPU detected — configuring CUDA accelerated mode..."
   unset ACEMUSIC_FORCE_CPU || true
   unset ACEMUSIC_LOW_RAM || true
+  unset ACEMUSIC_SKIP_WARMUP || true
   BACKEND_ARGS=""
 fi
 

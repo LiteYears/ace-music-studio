@@ -17,7 +17,18 @@ import sys
 import time
 import urllib.request
 
-MODE = os.environ.get("MODE", "cpu")  # "cpu" (default) or "gpu"
+def detect_mode() -> str:
+    requested = os.environ.get("MODE", "auto").strip().lower()
+    if requested in ("cpu", "gpu"):
+        return requested
+    # Auto-detect NVIDIA GPU via nvidia-smi
+    res = subprocess.run(["nvidia-smi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if res.returncode == 0:
+        return "gpu"
+    return "cpu"
+
+
+MODE = detect_mode()
 PORT = os.environ.get("ACEMUSIC_PORT", "23765")
 WORK_DIR = "/kaggle/working"
 REPO_DIR = os.path.join(WORK_DIR, "ACE-Music-V1-Flash")
@@ -121,8 +132,11 @@ def main() -> None:
         env["ACEMUSIC_LOW_RAM"] = "1"
         env["ACEMUSIC_LOOP_DEPTH"] = "1"
         env["OMP_WAIT_POLICY"] = "PASSIVE"
-        phys_cores = max(1, nproc // 2) if nproc > 2 else nproc
-        env["ACEMUSIC_CPU_THREADS"] = str(phys_cores)
+        env["OMP_NUM_THREADS"] = str(nproc)
+        env["MKL_NUM_THREADS"] = str(nproc)
+        env["OPENBLAS_NUM_THREADS"] = str(nproc)
+        env["NUMEXPR_NUM_THREADS"] = str(nproc)
+        env["ACEMUSIC_CPU_THREADS"] = str(nproc)
         server_args.extend([
             "--backend", "cpp",
             "--staged",
@@ -133,12 +147,12 @@ def main() -> None:
             "--fixed-window",
         ])
         print(
-            f"CPU-only staged Q8_0 mode ACTIVE (phys_threads={phys_cores}, loop=1, no-drafter, "
-            f"context=8192 [supports up to 4m/240s], batch=128, OMP_WAIT_POLICY=PASSIVE).",
+            f"CPU-only staged Q8_0 mode ACTIVE (all_cores={nproc}, loop=1, no-drafter, "
+            f"context=8192 [supports up to 4m/240s], batch=128, OMP/BLAS threads={nproc}, PASSIVE).",
             flush=True,
         )
     else:
-        print("GPU mode ACTIVE (CUDA enabled).", flush=True)
+        print(f"GPU mode ACTIVE (auto-detected NVIDIA GPU, CUDA enabled, host_cores={nproc}).", flush=True)
 
     # 6. Install cloudflared
     if not os.path.exists("/tmp/cloudflared"):
