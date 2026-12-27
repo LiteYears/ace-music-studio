@@ -21,11 +21,15 @@ def detect_mode() -> str:
     requested = os.environ.get("MODE", "auto").strip().lower()
     if requested in ("cpu", "gpu"):
         return requested
-    # Auto-detect NVIDIA GPU via nvidia-smi
-    res = subprocess.run(["nvidia-smi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if res.returncode == 0:
-        return "gpu"
-    return "cpu"
+    # Auto-detect NVIDIA GPU via nvidia-smi (not installed on CPU-only hosts)
+    import shutil
+    if not shutil.which("nvidia-smi"):
+        return "cpu"
+    try:
+        res = subprocess.run(["nvidia-smi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return "gpu" if res.returncode == 0 else "cpu"
+    except OSError:
+        return "cpu"
 
 
 MODE = detect_mode()
