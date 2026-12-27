@@ -1,0 +1,15 @@
+{
+  "id": "armadadz/ace-music-v1-flash-server",
+  "title": "ACE Music V1 Flash Server",
+  "code_file": "ace_music_server.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

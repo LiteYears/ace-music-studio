@@ -1,0 +1,26 @@
+# Gradle & Android build artifacts
+android/.gradle/
+android/.idea/
+android/local.properties
+android/build/
+android/app/build/
+*.iml
+*.keystore
+*.jks
+
+# Secrets / credentials (NEVER commit)
+kaggle.json
+.env
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+*.swp
+*~

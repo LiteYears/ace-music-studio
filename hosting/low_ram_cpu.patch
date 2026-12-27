@@ -1,0 +1,327 @@
+diff --git a/src/cpp/src/backend.h b/src/cpp/src/backend.h
+index 59bd5c3..6d653cf 100644
+--- a/src/cpp/src/backend.h
++++ b/src/cpp/src/backend.h
+@@ -23,13 +23,24 @@ static BackendPair g_backend_cache = {};
+ static int         g_backend_refs  = 0;
+ 
+ // Physical core count heuristic (logical / 2 for HT/SMT).
+-// Used for GGML CPU thread count: GEMM shares SIMD units across hyperthreads,
+-// so one thread per physical core is optimal.
++// Honors ACEMUSIC_CPU_THREADS if set (> 0) for container/CPU-only tuning.
+ static int backend_cpu_n_threads(void) {
+-    int n = (int) std::thread::hardware_concurrency() / 2;
++    if (const char * env = std::getenv("ACEMUSIC_CPU_THREADS")) {
++        int parsed = std::atoi(env);
++        if (parsed > 0) {
++            return parsed;
++        }
++    }
++    int hw = (int) std::thread::hardware_concurrency();
++    int n  = hw > 2 ? hw / 2 : hw;
+     return n > 0 ? n : 1;
+ }
+ 
++static bool backend_env_flag(const char * name) {
++    const char * v = std::getenv(name);
++    return v && (strcmp(v, "1") == 0 || strcmp(v, "true") == 0 || strcmp(v, "TRUE") == 0 || strcmp(v, "yes") == 0);
++}
++
+ // Standalone CPU backend via Registry API (DL-safe, no ggml-cpu.h needed).
+ // Sets thread count via proc address since ggml_backend_cpu_device_init_backend
+ // ignores its params string and always defaults to GGML_DEFAULT_N_THREADS (4).
+@@ -116,6 +127,7 @@ static bool backend_set_device(const char * name) {
+ 
+ // Initialize backends: the device named by --device or the best available
+ // one (CUDA, Metal, Vulkan...), keep CPU as fallback.
++// Honors ACEMUSIC_FORCE_CPU=1 to run CPU-only even when a GPU is present.
+ // label: log prefix, e.g. "DiT", "VAE", "LM"
+ // Subsequent calls reuse the same backend (single VMM pool).
+ static BackendPair backend_init(const char * label) {
+@@ -127,26 +139,38 @@ static BackendPair backend_init(const char * label) {
+         return g_backend_cache;
+     }
+ 
+-    BackendPair bp = {};
+-    bp.backend     = g_backend_device ? ggml_backend_init_by_name(g_backend_device, nullptr) : ggml_backend_init_best();
+-    if (!bp.backend) {
+-        fprintf(stderr, "[Load] FATAL: no backend available\n");
+-        exit(1);
+-    }
+-    bool best_is_cpu = (strcmp(ggml_backend_name(bp.backend), "CPU") == 0);
+-    int  n_threads   = backend_cpu_n_threads();
+-    if (best_is_cpu) {
+-        ggml_backend_free(bp.backend);
++    BackendPair bp        = {};
++    const int   n_threads = backend_cpu_n_threads();
++    const bool  force_cpu = backend_env_flag("ACEMUSIC_FORCE_CPU");
++
++    if (force_cpu) {
++        fprintf(stderr, "[Load] %s: ACEMUSIC_FORCE_CPU=1, using CPU backend\n", label);
+         bp.backend     = cpu_backend_new(n_threads);
+         bp.cpu_backend = bp.backend;
++        bp.has_gpu     = false;
+     } else {
+-        bp.cpu_backend = cpu_backend_new(n_threads);
++        bp.backend = g_backend_device ? ggml_backend_init_by_name(g_backend_device, nullptr) : ggml_backend_init_best();
++        if (!bp.backend) {
++            fprintf(stderr, "[Load] %s: GPU/preferred backend unavailable, falling back to CPU\n", label);
++            bp.backend     = cpu_backend_new(n_threads);
++            bp.cpu_backend = bp.backend;
++            bp.has_gpu     = false;
++        } else {
++            bool best_is_cpu = (strcmp(ggml_backend_name(bp.backend), "CPU") == 0);
++            if (best_is_cpu) {
++                ggml_backend_free(bp.backend);
++                bp.backend     = cpu_backend_new(n_threads);
++                bp.cpu_backend = bp.backend;
++            } else {
++                bp.cpu_backend = cpu_backend_new(n_threads);
++            }
++            bp.has_gpu = !best_is_cpu;
++        }
+     }
+-    if (!bp.cpu_backend) {
++    if (!bp.backend || !bp.cpu_backend) {
+         fprintf(stderr, "[Load] FATAL: failed to init CPU backend\n");
+         exit(1);
+     }
+-    bp.has_gpu = !best_is_cpu;
+     fprintf(stderr, "[Load] %s backend: %s (CPU threads: %d)\n", label, ggml_backend_name(bp.backend), n_threads);
+ 
+     g_backend_cache = bp;
+diff --git a/src/cpp/src/gguf-weights.h b/src/cpp/src/gguf-weights.h
+index 6adc2b0..58bd338 100644
+--- a/src/cpp/src/gguf-weights.h
++++ b/src/cpp/src/gguf-weights.h
+@@ -104,15 +104,23 @@ static bool gf_load(GGUFModel * gf, const char * path) {
+         return false;
+     }
+     struct stat sb;
+-    fstat(gf->fd, &sb);
++    if (fstat(gf->fd, &sb) != 0 || sb.st_size <= 0) {
++        close(gf->fd);
++        gf->fd = -1;
++        fprintf(stderr, "[GGUF] Empty or unreadable file %s\n", path);
++        return false;
++    }
+     gf->file_size = (size_t) sb.st_size;
+     gf->mapping   = (uint8_t *) mmap(NULL, gf->file_size, PROT_READ, MAP_PRIVATE, gf->fd, 0);
+     if (gf->mapping == MAP_FAILED) {
+         close(gf->fd);
++        gf->fd      = -1;
+         gf->mapping = NULL;
+         fprintf(stderr, "[GGUF] Mmap failed %s\n", path);
+         return false;
+     }
++    // Advise the kernel to stream pages sequentially without hoarding old cache on low-RAM systems.
++    madvise(gf->mapping, gf->file_size, MADV_SEQUENTIAL);
+ #endif
+ 
+     // Parse GGUF header, create tensor metadata context
+@@ -134,10 +142,15 @@ static bool gf_load(GGUFModel * gf, const char * path) {
+     // cuMemcpyHtoDAsync when the backend reads past the mmap.
+     for (int64_t i = 0; i < n; i++) {
+         const char *         tname = gguf_get_tensor_name(gf->gguf, i);
+-        struct ggml_tensor * t     = ggml_get_tensor(gf->meta, tname);
+-        size_t               toff  = gguf_get_tensor_offset(gf->gguf, i);
+-        size_t               tsize = ggml_nbytes(t);
+-        size_t               end   = gf->data_offset + toff + tsize;
++        struct ggml_tensor * t     = tname ? ggml_get_tensor(gf->meta, tname) : NULL;
++        if (!t) {
++            fprintf(stderr, "[GGUF] FATAL: tensor metadata missing for index %lld in '%s'\n", (long long) i, path);
++            gf_close(gf);
++            return false;
++        }
++        size_t toff  = gguf_get_tensor_offset(gf->gguf, i);
++        size_t tsize = ggml_nbytes(t);
++        size_t end   = gf->data_offset + toff + tsize;
+         if (end > gf->file_size) {
+             fprintf(stderr,
+                     "[GGUF] FATAL: '%s' is truncated or corrupt.\n"
+diff --git a/src/cpp/src/weight-ctx.h b/src/cpp/src/weight-ctx.h
+index e43f573..22c82bd 100644
+--- a/src/cpp/src/weight-ctx.h
++++ b/src/cpp/src/weight-ctx.h
+@@ -50,10 +50,19 @@ static void wctx_init(WeightCtx * wctx, int n_tensors) {
+     wctx->pending.reserve(n_tensors);
+ }
+ 
+-static bool wctx_alloc(WeightCtx * wctx, ggml_backend_t backend) {
++static bool wctx_alloc(WeightCtx * wctx, ggml_backend_t backend, ggml_backend_t fallback_backend = NULL) {
+     wctx->buffer = ggml_backend_alloc_ctx_tensors(wctx->ctx, backend);
++    if (!wctx->buffer && fallback_backend && fallback_backend != backend) {
++        fprintf(stderr, "[WeightCtx] Primary backend (%s) allocation failed, falling back to %s\n",
++                ggml_backend_name(backend), ggml_backend_name(fallback_backend));
++        wctx->buffer = ggml_backend_alloc_ctx_tensors(wctx->ctx, fallback_backend);
++    }
+     if (!wctx->buffer) {
+         fprintf(stderr, "[WeightCtx] FATAL: failed to allocate backend buffer\n");
++        wctx->pending.clear();
++        wctx->pending.shrink_to_fit();
++        wctx->staging.clear();
++        wctx->staging.shrink_to_fit();
+         return false;
+     }
+     // Mark as weight buffer so ggml_backend_sched assigns ops to the correct
+@@ -67,7 +76,9 @@ static bool wctx_alloc(WeightCtx * wctx, ggml_backend_t backend) {
+     fprintf(stderr, "[WeightCtx] Loaded %zu tensors, %.1f MB into backend\n", wctx->pending.size(),
+             (float) total / (1024 * 1024));
+     wctx->pending.clear();
++    wctx->pending.shrink_to_fit();
+     wctx->staging.clear();
++    wctx->staging.shrink_to_fit();
+     return true;
+ }
+ 
+diff --git a/src/cpp/tools/acemusic-audio.cpp b/src/cpp/tools/acemusic-audio.cpp
+index dd2adf6..35f1854 100644
+--- a/src/cpp/tools/acemusic-audio.cpp
++++ b/src/cpp/tools/acemusic-audio.cpp
+@@ -33,6 +33,14 @@ struct TextCache {
+     std::deque<std::pair<std::vector<int32_t>, std::vector<float>>> entries;
+ };
+ 
++static size_t text_cache_limit() {
++    const char * low_ram = std::getenv("ACEMUSIC_LOW_RAM");
++    if (low_ram && (!strcmp(low_ram, "1") || !strcmp(low_ram, "true") || !strcmp(low_ram, "TRUE"))) {
++        return 2;
++    }
++    return 8;
++}
++
+ static const std::vector<float> & encode(Dit *                        dit,
+                                          const DitTower &             tower,
+                                          const ggml_fp16_t *          table,
+@@ -50,7 +58,10 @@ static const std::vector<float> & encode(Dit *                        dit,
+     }
+     *hit = false;
+     cache.entries.emplace_back(ids, dit_encode_text(dit, tower, table, ids.data(), (int) ids.size()));
+-    if (cache.entries.size() > 8) {
++    const size_t limit = text_cache_limit();
++    while (cache.entries.size() > limit) {
++        cache.entries.front().second.clear();
++        cache.entries.front().second.shrink_to_fit();
+         cache.entries.pop_front();
+     }
+     return cache.entries.back().second;
+@@ -74,6 +85,10 @@ int main(int argc, char ** argv) {
+             return 1;
+         }
+     }
++    if (!dit_path || !decoder_path) {
++        fprintf(stderr, "Usage: acemusic-audio --dit <dit.gguf> --decoder <audio-decoder.gguf> [--device NAME]\n");
++        return 1;
++    }
+     using clock = std::chrono::steady_clock;
+     auto since  = [](clock::time_point start) {
+         return std::chrono::duration<double>(clock::now() - start).count();
+diff --git a/src/cpp/tools/acemusic-lm.cpp b/src/cpp/tools/acemusic-lm.cpp
+index 4bbfe15..57689b5 100644
+--- a/src/cpp/tools/acemusic-lm.cpp
++++ b/src/cpp/tools/acemusic-lm.cpp
+@@ -678,29 +678,56 @@ int main(int argc, char ** argv) {
+ #endif
+ 
+     std::string model_path, drafter_path, lora_path;
+-    bool        vocab_only = false;
++    bool        vocab_only       = false;
++    bool        low_ram          = false;
++    bool        explicit_context = false;
+     float       expected_epsilon = -1.0f;
+     int         context = 24576, gpu_layers = 999, threads = -1;
++    if (const char * env = std::getenv("ACEMUSIC_LOW_RAM")) {
++        low_ram = (std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0 || std::strcmp(env, "TRUE") == 0);
++    }
++    if (const char * env = std::getenv("ACEMUSIC_FORCE_CPU")) {
++        if (std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0 || std::strcmp(env, "TRUE") == 0) {
++            gpu_layers = 0;
++        }
++    }
++    if (const char * env = std::getenv("ACEMUSIC_CPU_THREADS")) {
++        const int parsed = std::atoi(env);
++        if (parsed > 0) {
++            threads = parsed;
++        }
++    }
+     for (int i = 1; i < argc; i++) {
+         std::string word = argv[i];
+         if (word == "--vocab-only") {
+             vocab_only = true;
+-        } else if (word == "--model") {
++        } else if (word == "--low-ram") {
++            low_ram = true;
++        } else if (word == "--model" && i + 1 < argc) {
+             model_path = argv[++i];
+         } else if (word == "--lora" && i + 1 < argc) {
+             lora_path = argv[++i];
+-        } else if (word == "--drafter") {
++        } else if (word == "--drafter" && i + 1 < argc) {
+             drafter_path = argv[++i];
+-        } else if (word == "--expect-ortho-eps") {
++        } else if (word == "--expect-ortho-eps" && i + 1 < argc) {
+             expected_epsilon = std::stof(argv[++i]);
+-        } else if (word == "--context") {
+-            context = atoi(argv[++i]);
+-        } else if (word == "--gpu-layers") {
++        } else if (word == "--context" && i + 1 < argc) {
++            context          = atoi(argv[++i]);
++            explicit_context = true;
++        } else if (word == "--gpu-layers" && i + 1 < argc) {
+             gpu_layers = atoi(argv[++i]);
+-        } else if (word == "--threads") {
++        } else if (word == "--threads" && i + 1 < argc) {
+             threads = atoi(argv[++i]);
+         }
+     }
++    if (model_path.empty()) {
++        fprintf(stderr, "Usage: acemusic-lm --model <lm.gguf> [--drafter <d.gguf>] [--context N] [--gpu-layers N] [--threads N] [--low-ram]\n");
++        return 1;
++    }
++    if (low_ram && !explicit_context) {
++        context = 8192;
++        fprintf(stderr, "[LM] low-RAM mode enabled: context=%d, batch=128\n", context);
++    }
+     // A drafter must match the target depth and injection declared in its metadata.
+     bool ortho = false;
+     if (expected_epsilon >= 0 || !drafter_path.empty()) {
+@@ -744,6 +771,9 @@ int main(int argc, char ** argv) {
+         threads = 1;
+     }
+     Engine                             e;
++    if (low_ram) {
++        e.n_batch = 128;
++    }
+     // With a draft model, llama.cpp's own helpers create both models and contexts with the
+     // settings its speculation needs (state snapshots of the recurrent layers among them).
+     common_params                      params;
+@@ -828,6 +858,12 @@ int main(int argc, char ** argv) {
+         report_devices();
+         report_model_params("target", mparams);
+         e.model = llama_model_load_from_file(model_path.c_str(), mparams);
++        if (!e.model && gpu_layers != 0) {
++            fprintf(stderr, "[LM] GPU model load failed, retrying CPU-only (n_gpu_layers=0)...\n");
++            gpu_layers           = 0;
++            mparams.n_gpu_layers = 0;
++            e.model              = llama_model_load_from_file(model_path.c_str(), mparams);
++        }
+         if (!e.model) {
+             fprintf(stderr, "[LM] FATAL: cannot load %s\n", model_path.c_str());
+             return 1;
+@@ -843,6 +879,16 @@ int main(int argc, char ** argv) {
+             }
+             report_context_params("target", cparams);
+             e.context = llama_init_from_model(e.model, cparams);
++            if (!e.context && gpu_layers != 0) {
++                fprintf(stderr, "[LM] GPU context creation failed (likely low VRAM), retrying CPU-only...\n");
++                llama_model_free(e.model);
++                gpu_layers           = 0;
++                mparams.n_gpu_layers = 0;
++                e.model              = llama_model_load_from_file(model_path.c_str(), mparams);
++                if (e.model) {
++                    e.context = llama_init_from_model(e.model, cparams);
++                }
++            }
+             if (!e.context) {
+                 fprintf(stderr, "[LM] FATAL: cannot create the context\n");
+                 return 1;
