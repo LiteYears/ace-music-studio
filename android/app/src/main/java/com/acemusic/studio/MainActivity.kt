@@ -2,157 +2,257 @@ package com.acemusic.studio
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.annotation.OptIn
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.SettingsEthernet
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.common.util.UnstableApi
+import coil.Coil
+import coil.ImageLoader
 import com.acemusic.studio.ui.components.MiniPlayerBar
+import com.acemusic.studio.ui.components.NowPlayingSheet
 import com.acemusic.studio.ui.screens.ConnectScreen
 import com.acemusic.studio.ui.screens.CreateScreen
 import com.acemusic.studio.ui.screens.LibraryScreen
 import com.acemusic.studio.ui.screens.PromptsScreen
+import com.acemusic.studio.ui.theme.AccentViolet
 import com.acemusic.studio.ui.theme.AceMusicTheme
 import com.acemusic.studio.ui.theme.StudioBg
 import com.acemusic.studio.ui.theme.StudioSurface
+import com.acemusic.studio.ui.theme.TextPrimary
+import com.acemusic.studio.ui.theme.TextSecondary
+import okhttp3.OkHttpClient
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+
+        // Auth-aware Coil ImageLoader so protected tunnel cover images load cleanly.
+        val imageClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val builder = chain.request().newBuilder()
+                viewModel.api.authHeaders().forEach { (k, v) -> builder.header(k, v) }
+                chain.proceed(builder.build())
+            }
+            .build()
+        Coil.setImageLoader(
+            ImageLoader.Builder(this)
+                .okHttpClient(imageClient)
+                .crossfade(true)
+                .build()
+        )
+
         setContent {
             AceMusicTheme {
-                AceMusicStudioApp()
-            }
-        }
-    }
-}
+                val ui by viewModel.ui.collectAsState()
+                val playerState by viewModel.playerState.collectAsState()
+                val activeDownload by viewModel.activeDownload.collectAsState()
+                val snackbarHostState = remember { SnackbarHostState() }
+                var showExpandedPlayer by remember { mutableStateOf(false) }
 
-@OptIn(UnstableApi::class)
-@Composable
-fun AceMusicStudioApp(vm: MainViewModel = viewModel()) {
-    val state by vm.uiState.collectAsState()
-    val playerState by vm.playerState.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
+                val audioPicker = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.GetContent()
+                ) { uri ->
+                    if (uri != null) viewModel.uploadAudio(uri)
+                }
 
-    LaunchedEffect(state.toastMessage) {
-        val msg = state.toastMessage
-        if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
-            vm.clearToast()
-        }
-    }
-
-    Scaffold(
-        containerColor = StudioBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            Column {
-                MiniPlayerBar(
-                    playerState = playerState,
-                    onTogglePlayPause = { vm.playerManager.togglePlayPause() },
-                    onSeek = { vm.playerManager.seekToFraction(it) },
-                    onClose = { vm.playerManager.stop() }
-                )
-                NavigationBar(containerColor = StudioSurface) {
-                    AppTab.entries.forEach { tab ->
-                        val icon = when (tab) {
-                            AppTab.CREATE -> Icons.Rounded.AutoAwesome
-                            AppTab.LIBRARY -> Icons.Rounded.LibraryMusic
-                            AppTab.PROMPTS -> Icons.Rounded.Lightbulb
-                            AppTab.CONNECT -> Icons.Rounded.SettingsEthernet
-                        }
-                        NavigationBarItem(
-                            selected = state.activeTab == tab,
-                            onClick = { vm.selectTab(tab) },
-                            icon = { Icon(icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
-                        )
+                LaunchedEffect(Unit) {
+                    viewModel.messages.collect { msg ->
+                        snackbarHostState.showSnackbar(msg)
                     }
                 }
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (state.activeTab) {
-                AppTab.CREATE -> CreateScreen(
-                    state = state,
-                    onCaptionChange = vm::updateCaption,
-                    onLyricsChange = vm::updateLyrics,
-                    onAppendTag = vm::appendLyricTag,
-                    onAutoDurationChange = vm::updateAutoDuration,
-                    onDurationChange = vm::updateDuration,
-                    onWriteAbcChange = vm::updateWriteAbc,
-                    onSeedChange = vm::updateSeed,
-                    onBpmChange = vm::updateBpm,
-                    onKeyChange = vm::updateKeyScale,
-                    onLanguageChange = vm::updateLanguageCode,
-                    onSamplerChange = vm::updateSampler,
-                    onStepsChange = vm::updateSteps,
-                    onGenerate = vm::generateSong,
-                    onPause = vm::pauseGeneration,
-                    onResume = vm::resumeGeneration,
-                    onStop = vm::stopGeneration,
-                    onDismissGeneration = vm::dismissGenerationCard,
-                    onPlayGenerated = vm::playGeneratedSong,
-                    onOpenConnect = { vm.selectTab(AppTab.CONNECT) }
-                )
 
-                AppTab.LIBRARY -> LibraryScreen(
-                    state = state,
-                    playerState = playerState,
-                    coverUrlProvider = { song -> vm.api.coverUrl(song.id, song.coverPath) },
-                    onQueryChange = vm::updateLibraryQuery,
-                    onRefresh = vm::refreshLibrary,
-                    onSortChange = vm::updateLibrarySort,
-                    onPlay = vm::playSong,
-                    onToggleLike = vm::toggleLike,
-                    onDownload = vm::downloadSong,
-                    onRetake = vm::retakeSong,
-                    onViewScore = vm::viewScore,
-                    onDelete = vm::deleteSong,
-                    onDismissScore = vm::dismissScoreDialog
-                )
+                Scaffold(
+                    containerColor = StudioBg,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    bottomBar = {
+                        Column {
+                            MiniPlayerBar(
+                                state = playerState,
+                                onTogglePlay = viewModel.player::togglePlayPause,
+                                onSeekStart = { viewModel.player.setSeeking(true) },
+                                onSeekPreview = viewModel.player::previewSeek,
+                                onSeekCommit = viewModel.player::seekTo,
+                                onExpand = { showExpandedPlayer = true },
+                                onClose = viewModel.player::stop,
+                                onRetry = viewModel.player::retry
+                            )
+                            NavigationBar(containerColor = StudioSurface) {
+                                val items = listOf(
+                                    Triple(0, "Create", Icons.Filled.AutoAwesome),
+                                    Triple(1, "Library", Icons.Filled.LibraryMusic),
+                                    Triple(2, "Prompts", Icons.Filled.Explore),
+                                    Triple(3, "Connect", Icons.Filled.SettingsEthernet)
+                                )
+                                items.forEach { (index, label, icon) ->
+                                    NavigationBarItem(
+                                        selected = ui.selectedTab == index,
+                                        onClick = { viewModel.selectTab(index) },
+                                        icon = {
+                                            if (index == 0 && ui.generation.isActive) {
+                                                BadgedBox(badge = { Badge(containerColor = AccentViolet) }) {
+                                                    Icon(icon, contentDescription = label)
+                                                }
+                                            } else {
+                                                Icon(icon, contentDescription = label)
+                                            }
+                                        },
+                                        label = { Text(label) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = AccentViolet,
+                                            selectedTextColor = TextPrimary,
+                                            unselectedIconColor = TextSecondary,
+                                            unselectedTextColor = TextSecondary
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                ) { padding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                    ) {
+                        when (ui.selectedTab) {
+                            0 -> CreateScreen(
+                                ui = ui,
+                                activeDownload = activeDownload,
+                                onUpdateDraft = viewModel::updateDraft,
+                                onRandomizeSeed = viewModel::randomizeSeed,
+                                onResetAdvanced = viewModel::resetAdvancedOptions,
+                                onDice = { viewModel.pickRandomPrompt(jumpToCreate = false) },
+                                onSavePrompt = viewModel::savePrompt,
+                                onExportJson = viewModel::exportDraftJson,
+                                onImportJson = viewModel::importDraftJson,
+                                onPreviewPlan = viewModel::previewPlan,
+                                onClearPlan = viewModel::clearPlanPreview,
+                                onClearCover = viewModel::clearCoverScore,
+                                onToggleAutoDownload = viewModel::setAutoDownload,
+                                onToggleAutoPlay = viewModel::setAutoPlay,
+                                onGenerate = viewModel::startGeneration,
+                                onPause = viewModel::pauseGeneration,
+                                onResume = viewModel::resumeGeneration,
+                                onStop = viewModel::stopGeneration,
+                                onPlayGenerated = { id, title -> viewModel.playSong(id, title) },
+                                onDownloadGenerated = { id, title -> viewModel.downloadSong(id, title) },
+                                onShareGenerated = viewModel::shareSong,
+                                onOpenConnect = { viewModel.selectTab(3) }
+                            )
 
-                AppTab.PROMPTS -> PromptsScreen(
-                    state = state,
-                    onQueryChange = vm::updatePromptQuery,
-                    onUsePrompt = vm::usePrompt
-                )
+                            1 -> LibraryScreen(
+                                ui = ui,
+                                playerState = playerState,
+                                activeDownload = activeDownload,
+                                coverUrlBuilder = { id, path -> viewModel.api.coverUrl(id, path) },
+                                onQueryChange = viewModel::setLibraryQuery,
+                                onSearch = { viewModel.refreshLibrary(reset = true) },
+                                onSortChange = viewModel::setLibrarySort,
+                                onSelectWorkspace = viewModel::selectWorkspaceFilter,
+                                onSelectPlaylist = viewModel::selectPlaylistFilter,
+                                onCreateWorkspace = viewModel::createWorkspace,
+                                onCreatePlaylist = viewModel::createPlaylist,
+                                onAddSongToPlaylist = viewModel::addSongToPlaylist,
+                                onUploadClick = { audioPicker.launch("audio/*") },
+                                onRefresh = {
+                                    viewModel.refreshLibrary(reset = true)
+                                    viewModel.refreshLibraryMeta()
+                                },
+                                onLoadMore = viewModel::loadMoreSongs,
+                                onPlaySong = { song -> viewModel.playSong(song.id, song.title, song.coverPath) },
+                                onTogglePauseCurrent = viewModel.player::togglePlayPause,
+                                onDownloadSong = { id, title, fmt -> viewModel.downloadSong(id, title, fmt) },
+                                onShareSong = viewModel::shareSong,
+                                onDismissDownload = viewModel::dismissDownloadBanner,
+                                onRateSong = viewModel::toggleRating,
+                                onDeleteSong = viewModel::deleteSong,
+                                onOpenDetail = viewModel::openSongDetail,
+                                onCloseDetail = viewModel::closeSongDetail,
+                                onUpdateSongMeta = viewModel::updateSongMeta,
+                                onFetchScore = viewModel::fetchScoreForDetail,
+                                onUseAsCover = viewModel::useDetailAsCover,
+                                onReuseInputs = viewModel::reuseInputsFromDetail,
+                                onSavePromptFromDetail = { detail ->
+                                    viewModel.savePrompt(detail.title, detail.caption, detail.lyrics, detail.language.orEmpty(), "")
+                                },
+                                onRetake = viewModel::startRetake
+                            )
 
-                AppTab.CONNECT -> ConnectScreen(
-                    state = state,
-                    onServerUrlChange = vm::updateServerUrl,
-                    onApiTokenChange = vm::updateApiToken,
-                    onDownloadFormatChange = vm::updateDownloadFormat,
-                    onTestAndSave = vm::saveAndTestConnection
-                )
+                            2 -> PromptsScreen(
+                                ui = ui,
+                                onUsePrompt = { cap, lyr, lang -> viewModel.applyPrompt(cap, lyr, lang, jumpToCreate = true) },
+                                onDice = { viewModel.pickRandomPrompt(jumpToCreate = true) },
+                                onSavePrompt = viewModel::savePrompt,
+                                onUpdatePrompt = viewModel::updateSavedPrompt,
+                                onDeletePrompt = viewModel::deleteSavedPrompt
+                            )
+
+                            else -> ConnectScreen(
+                                ui = ui,
+                                onSaveAndConnect = viewModel::saveConnection,
+                                onSelectFormat = viewModel::setDownloadFormat,
+                                onToggleAutoDownload = viewModel::setAutoDownload,
+                                onToggleAutoPlay = viewModel::setAutoPlay,
+                                onTogglePreferOffline = viewModel::setPreferOffline,
+                                onWakeServer = viewModel::wakeServer,
+                                onRefreshLogs = viewModel::refreshLogs
+                            )
+                        }
+                    }
+                }
+
+                if (showExpandedPlayer && playerState.songId != null) {
+                    val activeId = playerState.songId!!
+                    val rating = ui.songs.firstOrNull { it.id == activeId }?.rating ?: 0
+                    NowPlayingSheet(
+                        state = playerState,
+                        rating = rating,
+                        onDismiss = { showExpandedPlayer = false },
+                        onTogglePlay = viewModel.player::togglePlayPause,
+                        onPrev = viewModel.player::playPrev,
+                        onNext = viewModel.player::playNext,
+                        onSkipBack = { viewModel.player.skipBy(-10_000L) },
+                        onSkipForward = { viewModel.player.skipBy(10_000L) },
+                        onSeekStart = { viewModel.player.setSeeking(true) },
+                        onSeekPreview = viewModel.player::previewSeek,
+                        onSeekCommit = viewModel.player::seekTo,
+                        onCycleRepeat = viewModel.player::cycleRepeatMode,
+                        onCycleSpeed = viewModel.player::cycleSpeed,
+                        onRetry = viewModel.player::retry,
+                        onLike = { viewModel.toggleRating(activeId, 1) },
+                        onDislike = { viewModel.toggleRating(activeId, -1) },
+                        onDownload = { viewModel.downloadSong(activeId, playerState.title) },
+                        onShare = { viewModel.shareSong(activeId, playerState.title) }
+                    )
+                }
             }
         }
     }

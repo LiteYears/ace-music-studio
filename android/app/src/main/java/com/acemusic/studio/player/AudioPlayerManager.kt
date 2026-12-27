@@ -1,11 +1,16 @@
 package com.acemusic.studio.player
 
 import android.content.Context
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.CoroutineScope
@@ -16,120 +21,299 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
+import java.io.File
+
+data class QueueTrack(
+    val id: String,
+    val title: String,
+    val localPath: String? = null,
+    val remoteUrl: String,
+    val coverUrl: String? = null,
+    val isOffline: Boolean = false
+)
 
 data class PlayerState(
     val songId: String? = null,
     val title: String = "",
-    val subtitle: String = "",
+    val coverUrl: String? = null,
+    val isOffline: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
+    val isSeeking: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val bufferedFraction: Float = 0f,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF, // OFF, ONE, ALL
+    val playbackSpeed: Float = 1f,
+    val hasPrev: Boolean = false,
+    val hasNext: Boolean = false,
     val error: String? = null
 )
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 class AudioPlayerManager(
     context: Context,
-    httpClient: OkHttpClient,
-    private val authHeadersProvider: () -> Map<String, String>
+    private val headersProvider: () -> Map<String, String>
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var progressJob: Job? = null
+    private var queue: List<QueueTrack> = emptyList()
+    private var currentIndex: Int = -1
+    private var lastLoadedTrack: QueueTrack? = null
 
-    private val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
-        .setDefaultRequestProperties(authHeadersProvider())
+    private val httpFactory = DefaultHttpDataSource.Factory()
+        .setConnectTimeoutMs(20_000)
+        .setReadTimeoutMs(45_000)
+        .setAllowCrossProtocolRedirects(true)
 
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+    private val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory))
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            true
+        )
         .build()
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     init {
-        exoPlayer.addListener(object : Player.Listener {
+        player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.value = _state.value.copy(isPlaying = isPlaying)
+                _state.update { it.copy(isPlaying = isPlaying, error = if (isPlaying) null else it.error) }
                 if (isPlaying) startProgressLoop() else stopProgressLoop()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                _state.value = _state.value.copy(
-                    isBuffering = playbackState == Player.STATE_BUFFERING,
-                    durationMs = exoPlayer.duration.coerceAtLeast(0L)
-                )
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> _state.update { it.copy(isBuffering = true) }
+                    Player.STATE_READY -> {
+                        _state.update {
+                            it.copy(
+                                isBuffering = false,
+                                durationMs = player.duration.coerceAtLeast(0L),
+                                bufferedFraction = calcBufferedFraction()
+                            )
+                        }
+                    }
+                    Player.STATE_ENDED -> {
+                        if (_state.value.repeatMode == Player.REPEAT_MODE_ONE) {
+                            player.seekTo(0L)
+                            player.play()
+                        } else if (currentIndex + 1 < queue.size) {
+                            playAtIndex(currentIndex + 1)
+                        } else if (_state.value.repeatMode == Player.REPEAT_MODE_ALL && queue.isNotEmpty()) {
+                            playAtIndex(0)
+                        } else {
+                            _state.update { it.copy(isPlaying = false, isBuffering = false, positionMs = it.durationMs) }
+                        }
+                    }
+                    Player.STATE_IDLE -> _state.update { it.copy(isBuffering = false) }
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                _state.value = _state.value.copy(
-                    isPlaying = false,
-                    isBuffering = false,
-                    error = error.localizedMessage ?: "Audio playback failed"
-                )
+                val friendly = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                        "Audio not ready or tunnel returned an HTTP error. Try downloading the track."
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                        "Tunnel connection lost while streaming audio. Tap Retry or play offline."
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+                        "Audio stream was incomplete or tunnel returned an error page."
+                    else -> error.localizedMessage ?: "Playback failed"
+                }
+                _state.update { it.copy(isPlaying = false, isBuffering = false, error = friendly) }
             }
         })
     }
 
-    fun play(songId: String, title: String, subtitle: String, url: String) {
-        dataSourceFactory.setDefaultRequestProperties(authHeadersProvider())
-        val current = _state.value
-        if (current.songId == songId && exoPlayer.mediaItemCount > 0) {
-            togglePlayPause()
-            return
-        }
-        _state.value = PlayerState(
-            songId = songId,
+    fun play(
+        songId: String,
+        title: String,
+        url: String,
+        coverUrl: String? = null,
+        localFile: File? = null,
+        preferOffline: Boolean = true,
+        queueTracks: List<QueueTrack>? = null
+    ) {
+        val track = QueueTrack(
+            id = songId,
             title = title,
-            subtitle = subtitle,
-            isBuffering = true,
-            positionMs = 0L,
-            durationMs = 0L,
-            error = null
+            localPath = localFile?.takeIf { it.exists() }?.absolutePath,
+            remoteUrl = url,
+            coverUrl = coverUrl,
+            isOffline = preferOffline && localFile != null && localFile.exists()
         )
-        exoPlayer.setMediaItem(MediaItem.fromUri(url))
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = true
+        if (!queueTracks.isNullOrEmpty()) {
+            queue = queueTracks
+            currentIndex = queue.indexOfFirst { it.id == songId }.takeIf { it >= 0 } ?: 0
+        } else {
+            val existing = queue.indexOfFirst { it.id == songId }
+            if (existing >= 0) {
+                currentIndex = existing
+                queue = queue.toMutableList().also { it[existing] = track }
+            } else {
+                queue = listOf(track)
+                currentIndex = 0
+            }
+        }
+        loadAndPlay(track)
+    }
+
+    private fun playAtIndex(index: Int) {
+        if (index !in queue.indices) return
+        currentIndex = index
+        loadAndPlay(queue[index])
+    }
+
+    private fun loadAndPlay(track: QueueTrack) {
+        lastLoadedTrack = track
+        val offlineFile = track.localPath?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
+        val useOffline = offlineFile != null && track.isOffline
+
+        if (!useOffline) {
+            httpFactory.setDefaultRequestProperties(headersProvider())
+        }
+
+        val mediaUri = if (useOffline) Uri.fromFile(offlineFile) else Uri.parse(track.remoteUrl)
+        player.stop()
+        player.setMediaItem(MediaItem.fromUri(mediaUri))
+        player.prepare()
+        player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
+        player.playWhenReady = true
+
+        _state.update {
+            it.copy(
+                songId = track.id,
+                title = track.title,
+                coverUrl = track.coverUrl,
+                isOffline = useOffline,
+                isBuffering = true,
+                isSeeking = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                bufferedFraction = if (useOffline) 1f else 0f,
+                hasPrev = currentIndex > 0 || queue.size > 1,
+                hasNext = currentIndex + 1 < queue.size || (it.repeatMode == Player.REPEAT_MODE_ALL && queue.size > 1),
+                error = null
+            )
+        }
+    }
+
+    fun retry() {
+        val track = lastLoadedTrack ?: return
+        loadAndPlay(track)
     }
 
     fun togglePlayPause() {
-        if (exoPlayer.isPlaying) {
-            exoPlayer.pause()
+        if (player.isPlaying) {
+            player.pause()
+        } else if (player.playbackState == Player.STATE_ENDED) {
+            player.seekTo(0L)
+            player.play()
+        } else if (player.playbackState == Player.STATE_IDLE && lastLoadedTrack != null) {
+            retry()
         } else {
-            if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                exoPlayer.seekTo(0L)
-            }
-            exoPlayer.play()
+            player.play()
         }
     }
 
-    fun seekToFraction(fraction: Float) {
-        val duration = exoPlayer.duration
-        if (duration > 0L) {
-            val target = (duration * fraction.coerceIn(0f, 1f)).toLong()
-            exoPlayer.seekTo(target)
-            _state.value = _state.value.copy(positionMs = target)
+    fun playPrev() {
+        if (player.currentPosition > 4000L || queue.size <= 1) {
+            player.seekTo(0L)
+            _state.update { it.copy(positionMs = 0L) }
+        } else {
+            val prev = if (currentIndex > 0) currentIndex - 1 else queue.lastIndex
+            playAtIndex(prev)
         }
+    }
+
+    fun playNext() {
+        if (queue.isEmpty()) return
+        val next = if (currentIndex + 1 < queue.size) currentIndex + 1 else 0
+        playAtIndex(next)
+    }
+
+    fun skipBy(deltaMs: Long) {
+        val max = player.duration.coerceAtLeast(0L)
+        val target = (player.currentPosition + deltaMs).coerceIn(0L, if (max > 0L) max else Long.MAX_VALUE)
+        player.seekTo(target)
+        _state.update { it.copy(positionMs = target) }
+    }
+
+    fun setSeeking(seeking: Boolean) {
+        _state.update { it.copy(isSeeking = seeking) }
+    }
+
+    fun previewSeek(positionMs: Long) {
+        _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+    }
+
+    fun seekTo(positionMs: Long) {
+        val max = player.duration.coerceAtLeast(0L)
+        val clamped = if (max > 0L) positionMs.coerceIn(0L, max) else positionMs.coerceAtLeast(0L)
+        player.seekTo(clamped)
+        _state.update { it.copy(positionMs = clamped, isSeeking = false) }
+    }
+
+    fun cycleRepeatMode() {
+        val next = when (_state.value.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        _state.update {
+            it.copy(
+                repeatMode = next,
+                hasNext = currentIndex + 1 < queue.size || (next == Player.REPEAT_MODE_ALL && queue.size > 1)
+            )
+        }
+    }
+
+    fun cycleSpeed() {
+        val speeds = listOf(0.75f, 1f, 1.25f, 1.5f)
+        val idx = speeds.indexOfFirst { kotlin.math.abs(it - _state.value.playbackSpeed) < 0.05f }
+        val next = speeds[(idx + 1) % speeds.size]
+        player.playbackParameters = PlaybackParameters(next)
+        _state.update { it.copy(playbackSpeed = next) }
     }
 
     fun stop() {
+        player.stop()
         stopProgressLoop()
-        exoPlayer.stop()
         _state.value = PlayerState()
+    }
+
+    fun release() {
+        stopProgressLoop()
+        player.release()
+    }
+
+    private fun calcBufferedFraction(): Float {
+        val dur = player.duration
+        return if (dur > 0L) (player.bufferedPosition.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
     }
 
     private fun startProgressLoop() {
         progressJob?.cancel()
         progressJob = scope.launch {
-            while (isActive) {
-                _state.value = _state.value.copy(
-                    positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
-                    durationMs = exoPlayer.duration.coerceAtLeast(0L)
-                )
-                delay(400)
+            while (true) {
+                if (!_state.value.isSeeking) {
+                    _state.update {
+                        it.copy(
+                            positionMs = player.currentPosition.coerceAtLeast(0L),
+                            durationMs = player.duration.coerceAtLeast(it.durationMs),
+                            bufferedFraction = if (it.isOffline) 1f else calcBufferedFraction()
+                        )
+                    }
+                }
+                delay(300L)
             }
         }
     }
@@ -137,10 +321,5 @@ class AudioPlayerManager(
     private fun stopProgressLoop() {
         progressJob?.cancel()
         progressJob = null
-    }
-
-    fun release() {
-        stopProgressLoop()
-        exoPlayer.release()
     }
 }

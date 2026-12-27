@@ -1,6 +1,7 @@
 package com.acemusic.studio.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,10 +16,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -26,212 +35,451 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.acemusic.studio.MainUiState
 import com.acemusic.studio.ui.theme.AccentAmber
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
 import com.acemusic.studio.ui.theme.AccentViolet
+import com.acemusic.studio.ui.theme.StudioBg
 import com.acemusic.studio.ui.theme.StudioBorder
 import com.acemusic.studio.ui.theme.StudioSurface
+import com.acemusic.studio.ui.theme.StudioSurfaceHigh
+import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
 
 @Composable
 fun ConnectScreen(
-    state: MainUiState,
-    onServerUrlChange: (String) -> Unit,
-    onApiTokenChange: (String) -> Unit,
-    onDownloadFormatChange: (String) -> Unit,
-    onTestAndSave: () -> Unit
+    ui: MainUiState,
+    onSaveAndConnect: (url: String, token: String) -> Unit,
+    onSelectFormat: (String) -> Unit,
+    onToggleAutoDownload: (Boolean) -> Unit,
+    onToggleAutoPlay: (Boolean) -> Unit,
+    onTogglePreferOffline: (Boolean) -> Unit,
+    onWakeServer: () -> Unit,
+    onRefreshLogs: (errorsOnly: Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    var urlInput by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
+    var tokenInput by remember(ui.apiToken) { mutableStateOf(ui.apiToken) }
+    var showToken by remember { mutableStateOf(false) }
+    var showLogs by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+
+    val formatOptions = remember(ui.exportFormats) {
+        if (ui.exportFormats.isNotEmpty()) {
+            ui.exportFormats.map { it.id to it.available }
+        } else {
+            listOf("mp3" to true, "flac" to true, "m4a" to true, "opus" to true, "ogg" to true, "wav" to true)
+        }
+    }
+
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column {
-            Text(
-                text = "Connect Server",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
-            )
-            Text(
-                text = "Point the app at your free ACE Music V1 Flash backend",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Connect & Settings",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary
+        )
 
+        // Health Diagnostics Card
+        val statusColor = when (ui.health.status) {
+            "ready" -> AccentEmerald
+            "busy", "warming", "connecting" -> AccentAmber
+            "failed", "offline" -> AccentRose
+            else -> TextSecondary
+        }
+        val statusIcon = when (ui.health.status) {
+            "ready" -> Icons.Filled.CheckCircle
+            "warming", "busy", "connecting" -> Icons.Filled.HourglassTop
+            "failed" -> Icons.Filled.Error
+            else -> Icons.Filled.WifiOff
+        }
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, StudioBorder)
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = state.serverUrl,
-                    onValueChange = onServerUrlChange,
-                    label = { Text("ACE Music Server URL") },
-                    placeholder = { Text("https://xxxx.trycloudflare.com") },
-                    leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(22.dp))
+                        Column {
+                            Text(
+                                text = when (ui.health.status) {
+                                    "ready" -> "Server Ready"
+                                    "busy" -> "Server Busy Generating"
+                                    "warming" -> "Warming Up Models"
+                                    "cold" -> "Server Cold (Idle)"
+                                    "failed" -> "Server Warmup Failed"
+                                    "connecting" -> "Connecting..."
+                                    else -> "Offline / Unreachable"
+                                },
+                                color = statusColor,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = buildString {
+                                    ui.identity?.let { append("ACE v${it.version}") }
+                                    ui.health.latencyMs?.let {
+                                        if (isNotEmpty()) append(" · ")
+                                        append("RTT ${it}ms")
+                                    }
+                                }.ifBlank { "No server metadata yet" },
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    IconButton(onClick = { onSaveAndConnect(urlInput, tokenInput) }) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = TextPrimary)
+                    }
+                }
 
-                OutlinedTextField(
-                    value = state.apiToken,
-                    onValueChange = onApiTokenChange,
-                    label = { Text("Optional Bearer Token (for reverse proxy)") },
-                    placeholder = { Text("Leave blank if none") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                ui.health.error?.let { err ->
+                    Surface(
+                        color = AccentRose.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = err,
+                            color = AccentRose,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Streaming & Download Format",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
+                ui.serverInfo?.let { info ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (info.lmBackend.isNotBlank()) InfoPill("LM: ${info.lmBackend}")
+                        if (info.flashPrecision.isNotBlank()) InfoPill("Prec: ${info.flashPrecision}")
+                        if (info.audioBackend.isNotBlank()) InfoPill("Audio: ${info.audioBackend}")
+                        if (info.audioDevice.isNotBlank()) InfoPill("Dev: ${info.audioDevice}")
+                        info.loopDepth?.let { InfoPill("Depth: $it") }
+                        if (info.queued.isNotEmpty()) InfoPill("Queued: ${info.queued.size}")
+                    }
+                }
+
+                if (ui.health.status == "cold" || ui.serverInfo?.canInitialize == true) {
+                    OutlinedButton(onClick = onWakeServer, shape = RoundedCornerShape(10.dp)) {
+                        Icon(Icons.Filled.Bolt, null, modifier = Modifier.size(16.dp), tint = AccentAmber)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Wake Models", color = TextPrimary)
+                    }
+                }
+            }
+        }
+
+        // Endpoint Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Server Tunnel URL", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = { urlInput = it },
+                    placeholder = { Text("https://xxxx.trycloudflare.com", color = TextSecondary) },
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            clipboard.getText()?.text?.let { urlInput = it.trim() }
+                        }) {
+                            Icon(Icons.Filled.ContentPaste, contentDescription = "Paste", tint = AccentViolet)
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentViolet,
+                        unfocusedBorderColor = StudioBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("mp3", "flac", "wav", "m4a", "opus").forEach { fmt ->
-                            FilterChip(
-                                selected = state.downloadFormat == fmt,
-                                onClick = { onDownloadFormatChange(fmt) },
-                                label = { Text(fmt.uppercase()) }
+                )
+
+                if (ui.recentUrls.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ui.recentUrls.forEach { recent ->
+                            AssistChip(
+                                onClick = { urlInput = recent },
+                                label = {
+                                    Text(
+                                        recent.removePrefix("https://").removePrefix("http://").take(26),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = TextSecondary
+                                    )
+                                }
                             )
                         }
                     }
                 }
 
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = { tokenInput = it },
+                    label = { Text("Bearer Token (optional)") },
+                    singleLine = true,
+                    visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showToken = !showToken }) {
+                            Icon(
+                                if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = "Toggle token visibility",
+                                tint = TextSecondary
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentViolet,
+                        unfocusedBorderColor = StudioBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+
                 Button(
-                    onClick = onTestAndSave,
-                    enabled = !state.isTestingConnection,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
+                    onClick = { onSaveAndConnect(urlInput, tokenInput) },
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
                 ) {
-                    if (state.isTestingConnection) {
+                    if (ui.health.status == "connecting") {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = androidx.compose.ui.graphics.Color.White
+                            color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Testing...")
-                    } else {
-                        Text("Save & Test Connection", fontWeight = FontWeight.SemiBold)
+                    }
+                    Text("Save & Connect")
+                }
+            }
+        }
+
+        // Audio & Download Settings
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Download Format", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    formatOptions.forEach { (fmt, available) ->
+                        FilterChip(
+                            selected = ui.downloadFormat == fmt,
+                            enabled = available,
+                            onClick = { onSelectFormat(fmt) },
+                            label = {
+                                Text(if (available) fmt.uppercase() else "${fmt.uppercase()} (N/A)")
+                            }
+                        )
                     }
                 }
 
-                if (state.isConnected && state.serverIdentity != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ToggleRow(
+                    title = "Auto-download on completion",
+                    subtitle = "Stream & save finished tracks to Music/ACE Music Studio",
+                    checked = ui.autoDownloadOnComplete,
+                    onCheckedChange = onToggleAutoDownload
+                )
+                ToggleRow(
+                    title = "Auto-play when ready",
+                    subtitle = "Start playing as soon as a generated song completes",
+                    checked = ui.autoPlayOnComplete,
+                    onCheckedChange = onToggleAutoPlay
+                )
+                ToggleRow(
+                    title = "Prefer offline playback",
+                    subtitle = "Play local saved copy instead of re-streaming through tunnel",
+                    checked = ui.preferOfflinePlayback,
+                    onCheckedChange = onTogglePreferOffline
+                )
+            }
+        }
+
+        // Expandable Server Logs
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.Terminal, null, tint = AccentAmber, modifier = Modifier.size(18.dp))
+                        Text("Server Logs", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                    }
+                    TextButton(onClick = {
+                        showLogs = !showLogs
+                        if (showLogs && ui.serverLogs.isEmpty()) onRefreshLogs(ui.logsErrorsOnly)
+                    }) {
+                        Text(if (showLogs) "Hide" else "View", color = AccentViolet)
+                    }
+                }
+
+                if (showLogs) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(
+                            selected = ui.logsErrorsOnly,
+                            onClick = { onRefreshLogs(!ui.logsErrorsOnly) },
+                            label = { Text("Errors only") }
+                        )
+                        OutlinedButton(onClick = { onRefreshLogs(ui.logsErrorsOnly) }) {
+                            Text("Refresh", color = TextPrimary)
+                        }
+                        if (ui.logsLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(StudioBg, RoundedCornerShape(10.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AccentEmerald)
-                        Column {
-                            Text(
-                                text = "Connected · ${state.serverIdentity.service} v${state.serverIdentity.version}",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = AccentEmerald
-                            )
-                            state.serverInfo?.let { info ->
+                        if (ui.serverLogs.isEmpty()) {
+                            Text("No logs returned (tunnels may disable /api/logs).", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            ui.serverLogs.takeLast(60).forEach { line ->
                                 Text(
-                                    text = "State: ${info.readiness} · LM: ${info.lmBackend} (${info.flashPrecision}) · Audio: ${info.audioBackend}",
+                                    text = line.text,
+                                    color = if (line.isError) AccentRose else TextSecondary,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    fontFamily = FontFamily.Monospace
                                 )
                             }
                         }
                     }
-                } else if (state.connectionError != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = AccentRose)
-                        Text(
-                            text = state.connectionError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AccentRose
-                        )
-                    }
                 }
             }
         }
 
-        // Free Hosting Guide Cards
-        Text(
-            text = "Free Hosting Options",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-        )
-
-        HostingOptionCard(
-            title = "1. Modal Serverless ($30/mo Free)",
-            subtitle = "Scales to zero when idle. Permanent HTTPS URL.",
-            command = "modal deploy hosting/modal_server.py"
-        )
-
-        HostingOptionCard(
-            title = "2. Kaggle GPU T4 x2 (30 hrs/week Free)",
-            subtitle = "Run kaggle_notebook_setup.sh with Internet ON and paste the printed trycloudflare.com URL above.",
-            command = "!bash kaggle_notebook_setup.sh"
-        )
-
-        HostingOptionCard(
-            title = "3. Your PC / Mac + Tailscale (Unlimited)",
-            subtitle = "Start acemusic locally (8+ GB VRAM or Apple Silicon) and connect over your private Tailscale IP.",
-            command = "ACEMUSIC_ALLOWED_HOSTS=\"*\" acemusic service start"
-        )
-
-        Spacer(Modifier.height(16.dp))
+        // Hosting Tips
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Cloud, null, tint = AccentViolet, modifier = Modifier.size(18.dp))
+                    Text("Hosting Tips", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                }
+                Text(
+                    "• Kaggle CPU/GPU: Copy the https://*.trycloudflare.com URL printed by the notebook.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "• Whole-song mode (streaming off) + AB3 15 steps is fastest and most reliable on CPU tunnels.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "• If a quick tunnel drops (Error 1033 / 502), restart the tunnel cell and paste the new URL here.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun HostingOptionCard(
+private fun InfoPill(text: String) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = StudioSurfaceHigh
+    ) {
+        Text(
+            text = text,
+            color = TextSecondary,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(
     title: String,
     subtitle: String,
-    command: String
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = StudioSurface),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, StudioBorder)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Cloud, contentDescription = null, tint = AccentAmber, modifier = Modifier.size(18.dp))
-                Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-            }
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-            Text(
-                text = command,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                color = AccentViolet
-            )
         }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

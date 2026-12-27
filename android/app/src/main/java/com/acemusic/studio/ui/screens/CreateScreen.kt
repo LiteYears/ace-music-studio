@@ -1,9 +1,10 @@
 package com.acemusic.studio.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,31 +15,46 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -52,177 +68,398 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.acemusic.studio.MainUiState
-import com.acemusic.studio.ui.components.formatSeconds
+import com.acemusic.studio.StudioDraft
+import com.acemusic.studio.data.DownloadTaskState
+import com.acemusic.studio.data.GenerationState
+import com.acemusic.studio.player.AudioDownloader
 import com.acemusic.studio.ui.theme.AccentAmber
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
 import com.acemusic.studio.ui.theme.AccentViolet
+import com.acemusic.studio.ui.theme.StudioBg
 import com.acemusic.studio.ui.theme.StudioBorder
 import com.acemusic.studio.ui.theme.StudioSurface
 import com.acemusic.studio.ui.theme.StudioSurfaceHigh
+import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
-
-private val stylePresets = listOf(
-    "Lo-Fi Chill" to "Warm dusty lo-fi chillhop, mellow Rhodes chords, vinyl crackle, soft boom bap drums, 82 BPM",
-    "City Pop" to "80s Japanese city pop, sparkling electric piano, slap bass, brass stabs, smooth female vocal, 114 BPM",
-    "Synthwave" to "Cinematic retrowave synthwave, analog arpeggios, gated snare, wide atmospheric pads, 108 BPM",
-    "Acoustic Folk" to "Intimate indie acoustic folk, fingerpicked guitar, warm cello, gentle vocal, 94 BPM",
-    "Jazz Trio" to "Late-night jazz trio, grand piano, upright walking bass, brushed drums, swing feel, 98 BPM",
-    "Trap Beat" to "Hard-hitting melodic trap beat, crisp hi-hat rolls, deep 808 bass, atmospheric bells, 140 BPM",
-    "Orchestral" to "Epic orchestral film score, sweeping strings, heroic brass, taiko drums, emotional crescendo, 120 BPM",
-    "House" to "Deep melodic house, four-on-the-floor kick, shimmering plucks, warm sub bass, hypnotic groove, 124 BPM"
-)
-
-private val lyricTags = listOf("[Verse]", "[Chorus]", "[Pre-Chorus]", "[Bridge]", "[Outro]", "[Instrumental]")
 
 @Composable
 fun CreateScreen(
-    state: MainUiState,
-    onCaptionChange: (String) -> Unit,
-    onLyricsChange: (String) -> Unit,
-    onAppendTag: (String) -> Unit,
-    onAutoDurationChange: (Boolean) -> Unit,
-    onDurationChange: (Float) -> Unit,
-    onWriteAbcChange: (Boolean) -> Unit,
-    onSeedChange: (String) -> Unit,
-    onBpmChange: (String) -> Unit,
-    onKeyChange: (String) -> Unit,
-    onLanguageChange: (String) -> Unit,
-    onSamplerChange: (String) -> Unit,
-    onStepsChange: (String) -> Unit,
+    ui: MainUiState,
+    activeDownload: DownloadTaskState?,
+    onUpdateDraft: ((StudioDraft) -> StudioDraft) -> Unit,
+    onRandomizeSeed: () -> Unit,
+    onResetAdvanced: () -> Unit,
+    onDice: () -> Unit,
+    onSavePrompt: (name: String, caption: String, lyrics: String, language: String, style: String) -> Unit,
+    onExportJson: () -> String,
+    onImportJson: (String) -> Boolean,
+    onPreviewPlan: () -> Unit,
+    onClearPlan: () -> Unit,
+    onClearCover: () -> Unit,
+    onToggleAutoDownload: (Boolean) -> Unit,
+    onToggleAutoPlay: (Boolean) -> Unit,
     onGenerate: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
-    onDismissGeneration: () -> Unit,
-    onPlayGenerated: () -> Unit,
-    onOpenConnect: () -> Unit
+    onPlayGenerated: (id: String, title: String) -> Unit,
+    onDownloadGenerated: (id: String, title: String) -> Unit,
+    onShareGenerated: (id: String, title: String) -> Unit,
+    onOpenConnect: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val draft = ui.draft
     var showAdvanced by remember { mutableStateOf(false) }
+    var showSavePromptDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportedJson by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header + Connection Pill
+        Spacer(Modifier.height(10.dp))
+
+        // Header + Accurate Health Pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "ACE Music Studio",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
                 )
                 Text(
-                    text = "Text to 48 kHz stereo song",
+                    text = "V1 Flash · AB3 CPU-Ready",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
             }
-
-            Surface(
-                onClick = onOpenConnect,
-                shape = RoundedCornerShape(20.dp),
-                color = if (state.isConnected) AccentEmerald.copy(alpha = 0.16f) else AccentRose.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, if (state.isConnected) AccentEmerald else AccentRose)
-            ) {
-                Text(
-                    text = if (state.isConnected) "● Connected" else "○ Connect",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (state.isConnected) AccentEmerald else AccentRose,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
-        }
-
-        // Live Generation Progress Card
-        AnimatedVisibility(visible = state.generation.status != "idle") {
-            GenerationStatusCard(
-                state = state,
-                onPause = onPause,
-                onResume = onResume,
-                onStop = onStop,
-                onDismiss = onDismissGeneration,
-                onPlay = onPlayGenerated
+            HealthPill(
+                status = ui.health.status,
+                latencyMs = ui.health.latencyMs,
+                onClick = onOpenConnect
             )
         }
 
-        // Prompt Input Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, StudioBorder)
+        // Quick Tools Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            AssistChip(
+                onClick = onDice,
+                leadingIcon = { Icon(Icons.Filled.Casino, null, Modifier.size(16.dp), tint = AccentAmber) },
+                label = { Text("Dice", color = TextPrimary) }
+            )
+            AssistChip(
+                onClick = { showSavePromptDialog = true },
+                enabled = draft.caption.isNotBlank(),
+                leadingIcon = { Icon(Icons.Filled.BookmarkAdd, null, Modifier.size(16.dp), tint = AccentViolet) },
+                label = { Text("Bookmark", color = TextPrimary) }
+            )
+            AssistChip(
+                onClick = { showImportDialog = true },
+                leadingIcon = { Icon(Icons.Filled.FileUpload, null, Modifier.size(16.dp), tint = TextSecondary) },
+                label = { Text("Import JSON", color = TextPrimary) }
+            )
+            AssistChip(
+                onClick = {
+                    exportedJson = onExportJson()
+                    showExportDialog = true
+                },
+                enabled = draft.caption.isNotBlank() && draft.coverScore == null,
+                leadingIcon = { Icon(Icons.Filled.FileDownload, null, Modifier.size(16.dp), tint = TextSecondary) },
+                label = { Text("Export JSON", color = TextPrimary) }
+            )
+        }
+
+        // Live Generation Studio Card
+        if (ui.generation.sessionId != null) {
+            GenerationStudioCard(
+                gen = ui.generation,
+                activeDownload = activeDownload,
+                onPause = onPause,
+                onResume = onResume,
+                onStop = onStop,
+                onListen = {
+                    val id = ui.generation.sessionId
+                    onPlayGenerated(id, ui.generation.title.ifBlank { "Generated Track" })
+                },
+                onDownload = {
+                    val id = ui.generation.sessionId
+                    onDownloadGenerated(id, ui.generation.title.ifBlank { "Generated Track" })
+                },
+                onShare = {
+                    val id = ui.generation.sessionId
+                    onShareGenerated(id, ui.generation.title.ifBlank { "Generated Track" })
+                }
+            )
+        }
+
+        // Cover Mode Banner
+        if (!draft.coverScore.isNullOrBlank()) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = AccentViolet.copy(alpha = 0.14f)),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Describe your song",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                )
-
-                OutlinedTextField(
-                    value = state.caption,
-                    onValueChange = onCaptionChange,
-                    placeholder = {
-                        Text(
-                            "e.g. Dreamy indie rock, electric guitar arpeggios, warm male vocal, 112 BPM",
-                            color = TextSecondary
-                        )
-                    },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    stylePresets.forEach { (label, prompt) ->
-                        FilterChip(
-                            selected = state.caption == prompt,
-                            onClick = { onCaptionChange(prompt) },
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AccentViolet.copy(alpha = 0.28f),
-                                selectedLabelColor = Color.White
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.MusicNote, null, tint = AccentViolet, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Covering: ${draft.coverSourceTitle ?: "ABC Score"}",
+                                color = TextPrimary,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        IconButton(onClick = onClearCover, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Filled.Close, "Clear cover", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SmallStepper(
+                            label = "Octaves",
+                            value = draft.coverOctaves,
+                            onDec = { onUpdateDraft { it.copy(coverOctaves = (it.coverOctaves - 1).coerceIn(-2, 2)) } },
+                            onInc = { onUpdateDraft { it.copy(coverOctaves = (it.coverOctaves + 1).coerceIn(-2, 2)) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SmallStepper(
+                            label = "Semitones",
+                            value = draft.coverSemitones,
+                            onDec = { onUpdateDraft { it.copy(coverSemitones = (it.coverSemitones - 1).coerceIn(-12, 12)) } },
+                            onInc = { onUpdateDraft { it.copy(coverSemitones = (it.coverSemitones + 1).coerceIn(-12, 12)) } },
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
         }
 
+        // Prompt Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Style & Prompt", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                OutlinedTextField(
+                    value = draft.caption,
+                    onValueChange = { v -> onUpdateDraft { it.copy(caption = v) } },
+                    placeholder = { Text("Describe genre, instruments, vocal, mood, tempo...", color = TextSecondary) },
+                    minLines = 3,
+                    maxLines = 6,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentViolet,
+                        unfocusedBorderColor = StudioBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+            }
+        }
+
         // Lyrics Card
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, StudioBorder)
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Lyrics (optional — leave blank for instrumental)",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Lyrics (optional)", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                    if (draft.lyrics.isNotBlank()) {
+                        TextButton(onClick = { onUpdateDraft { it.copy(lyrics = "") } }) {
+                            Text("Clear", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("[Intro]", "[Verse]", "[Pre-Chorus]", "[Chorus]", "[Bridge]", "[Outro]", "[Instrumental]").forEach { tag ->
+                        AssistChip(
+                            onClick = {
+                                onUpdateDraft { prev ->
+                                    val cur = prev.lyrics
+                                    val sep = when {
+                                        cur.isEmpty() -> ""
+                                        cur.endsWith("\n\n") -> ""
+                                        cur.endsWith("\n") -> "\n"
+                                        else -> "\n\n"
+                                    }
+                                    prev.copy(lyrics = "$cur$sep$tag\n")
+                                }
+                            },
+                            label = { Text(tag, color = AccentAmber, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = draft.lyrics,
+                    onValueChange = { v -> onUpdateDraft { it.copy(lyrics = v) } },
+                    placeholder = { Text("Leave empty for instrumental music", color = TextSecondary) },
+                    minLines = 3,
+                    maxLines = 8,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AccentViolet,
+                        unfocusedBorderColor = StudioBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
                 )
+            }
+        }
+
+        // Mode & Plan Preview Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Output Mode", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "audio" to "Audio",
+                        "score_audio" to "Score + Audio",
+                        "score_only" to "Score Only"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = draft.mode == key,
+                            onClick = { onUpdateDraft { it.copy(mode = key) } },
+                            label = { Text(label, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    OutlinedButton(
+                        onClick = onPreviewPlan,
+                        enabled = !ui.planLoading && draft.caption.isNotBlank() && ui.health.isUsable,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        if (ui.planLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text("Preview Plan", color = TextPrimary)
+                    }
+                    if (ui.planPreview != null || draft.planCaption.isNotBlank()) {
+                        TextButton(onClick = {
+                            onClearPlan()
+                            onUpdateDraft { it.copy(planCaption = "", planCaptionPrompt = false) }
+                        }) {
+                            Text("Clear Plan", color = TextSecondary)
+                        }
+                    }
+                }
+
+                if (ui.planPreview != null || draft.planCaption.isNotBlank()) {
+                    OutlinedTextField(
+                        value = draft.planCaption,
+                        onValueChange = { v -> onUpdateDraft { it.copy(planCaption = v) } },
+                        label = { Text("Editable Plan Description") },
+                        minLines = 2,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentAmber,
+                            unfocusedBorderColor = StudioBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        )
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Also use plan caption in score/music prompt", color = TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = draft.planCaptionPrompt,
+                            onCheckedChange = { v -> onUpdateDraft { it.copy(planCaptionPrompt = v) } }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Duration & Behavior Card
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Duration", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                    Text(
+                        text = draft.durationSeconds?.let { formatDurationLabel(it) } ?: "Auto",
+                        color = AccentAmber,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
 
                 Row(
                     modifier = Modifier
@@ -230,108 +467,36 @@ fun CreateScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    lyricTags.forEach { tag ->
-                        Surface(
-                            onClick = { onAppendTag(tag) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = StudioSurfaceHigh,
-                            border = BorderStroke(1.dp, StudioBorder)
-                        ) {
-                            Text(
-                                text = tag,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                color = AccentAmber,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
+                    listOf<Pair<Int?, String>>(
+                        null to "Auto",
+                        15 to "15s",
+                        30 to "30s",
+                        60 to "60s",
+                        120 to "2m",
+                        240 to "4m",
+                        360 to "6m"
+                    ).forEach { (sec, label) ->
+                        FilterChip(
+                            selected = draft.durationSeconds == sec,
+                            onClick = { onUpdateDraft { it.copy(durationSeconds = sec) } },
+                            label = { Text(label) }
+                        )
                     }
                 }
 
-                OutlinedTextField(
-                    value = state.lyrics,
-                    onValueChange = onLyricsChange,
-                    placeholder = {
-                        Text("[Verse]\nWrite your lyrics here...\n\n[Chorus]\n...", color = TextSecondary)
+                Slider(
+                    value = (draft.durationSeconds ?: 60).toFloat().coerceIn(15f, 600f),
+                    onValueChange = { v ->
+                        val snapped = ((v / 5f).toInt() * 5).coerceIn(15, 600)
+                        onUpdateDraft { it.copy(durationSeconds = snapped) }
                     },
-                    minLines = 4,
-                    maxLines = 9,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-        }
-
-        // Duration & Score Controls
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, StudioBorder)
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text(
-                            text = if (state.autoDuration) "Duration: Auto" else "Duration: ${formatSeconds(state.durationSeconds.toDouble())}",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Text(
-                            text = "Up to 10 minutes on ACE Music V1 Flash",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Auto", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = state.autoDuration,
-                            onCheckedChange = onAutoDurationChange
-                        )
-                    }
-                }
-
-                if (!state.autoDuration) {
-                    Slider(
-                        value = state.durationSeconds.coerceIn(15f, 240f),
-                        onValueChange = onDurationChange,
-                        valueRange = 15f..240f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = AccentAmber,
-                            activeTrackColor = AccentViolet
-                        )
+                    valueRange = 15f..600f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = AccentViolet,
+                        activeTrackColor = AccentViolet,
+                        inactiveTrackColor = StudioBorder
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            15f to "15s",
-                            30f to "30s",
-                            60f to "60s",
-                            120f to "120s",
-                            240f to "4m"
-                        ).forEach { (sec, label) ->
-                            FilterChip(
-                                selected = kotlin.math.abs(state.durationSeconds - sec) < 1f,
-                                onClick = { onDurationChange(sec) },
-                                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AccentViolet.copy(alpha = 0.28f),
-                                    selectedLabelColor = Color.White
-                                )
-                            )
-                        }
-                    }
-                }
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -339,176 +504,464 @@ fun CreateScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Write ABC Score First",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
-                        )
-                        Text(
-                            text = "Generates editable melody & chords before audio",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
+                        Text("Batch variations", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                        Text("Generate multiple seeds in sequence", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(
-                        checked = state.writeAbc,
-                        onCheckedChange = onWriteAbcChange
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onUpdateDraft { it.copy(batch = (it.batch - 1).coerceIn(1, 4)) } }) {
+                            Icon(Icons.Filled.Remove, "Decrease batch", tint = TextPrimary)
+                        }
+                        Text("${draft.batch}", color = AccentAmber, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { onUpdateDraft { it.copy(batch = (it.batch + 1).coerceIn(1, 4)) } }) {
+                            Icon(Icons.Filled.Add, "Increase batch", tint = TextPrimary)
+                        }
+                    }
                 }
 
-                TextButton(
-                    onClick = { showAdvanced = !showAdvanced },
-                    modifier = Modifier.align(Alignment.Start)
+                MiniToggle("Stream while generating", "Off = whole-song AB3 (faster on CPU)", draft.streaming) { v ->
+                    onUpdateDraft { it.copy(streaming = v) }
+                }
+                MiniToggle("Auto-download when complete", "Saves to Music/ACE Music Studio", ui.autoDownloadOnComplete, onToggleAutoDownload)
+                MiniToggle("Auto-play when ready", "Starts playback immediately", ui.autoPlayOnComplete, onToggleAutoPlay)
+            }
+        }
+
+        // Expandable Advanced Studio Controls
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showAdvanced = !showAdvanced },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Advanced options")
-                    Spacer(Modifier.width(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.Tune, null, tint = AccentViolet, modifier = Modifier.size(18.dp))
+                        Text("Advanced Options", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                    }
                     Icon(
-                        if (showAdvanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null
+                        if (showAdvanced) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = TextSecondary
                     )
                 }
 
-                AnimatedVisibility(visible = showAdvanced) {
+                if (showAdvanced) {
+                    Spacer(Modifier.height(10.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
-                                value = state.bpmText,
-                                onValueChange = onBpmChange,
+                                value = draft.seed,
+                                onValueChange = { v -> onUpdateDraft { it.copy(seed = v.filter { c -> c.isDigit() }) } },
+                                label = { Text("Seed (blank = random)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = onRandomizeSeed) {
+                                Icon(Icons.Filled.Casino, "Random seed", tint = AccentAmber)
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = draft.bpm,
+                                onValueChange = { v -> onUpdateDraft { it.copy(bpm = v.filter { c -> c.isDigit() }) } },
                                 label = { Text("BPM") },
-                                placeholder = { Text("118") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
-                                value = state.seedText,
-                                onValueChange = onSeedChange,
-                                label = { Text("Seed") },
-                                placeholder = { Text("Random") },
+                                value = draft.maxDurationSeconds,
+                                onValueChange = { v -> onUpdateDraft { it.copy(maxDurationSeconds = v.filter { c -> c.isDigit() }) } },
+                                label = { Text("Max sec") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                modifier = Modifier.weight(1f)
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
-                                value = state.keyScale,
-                                onValueChange = onKeyChange,
-                                label = { Text("Key / Scale") },
-                                placeholder = { Text("C major") },
+                                value = draft.keyscale,
+                                onValueChange = { v -> onUpdateDraft { it.copy(keyscale = v) } },
+                                label = { Text("Key (e.g. A minor)") },
                                 singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
-                                value = state.languageCode,
-                                onValueChange = onLanguageChange,
-                                label = { Text("Language") },
-                                placeholder = { Text("en, ar, fr, ja") },
+                                value = draft.timesignature,
+                                onValueChange = { v -> onUpdateDraft { it.copy(timesignature = v) } },
+                                label = { Text("Meter (e.g. 4/4)") },
                                 singleLine = true,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                modifier = Modifier.weight(1f)
                             )
                         }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf("ab3" to "AB3 (fast)", "euler16" to "Euler16").forEach { (key, label) ->
+
+                        OutlinedTextField(
+                            value = draft.language,
+                            onValueChange = { v -> onUpdateDraft { it.copy(language = v) } },
+                            label = { Text("Vocal Language Code (en, ar, fr, ja, ko...)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Text("DiT Solver", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("ab3" to "AB3 (Best CPU)", "euler16" to "Euler 16", "midpoint" to "Midpoint").forEach { (k, label) ->
                                 FilterChip(
-                                    selected = state.sampler == key,
-                                    onClick = { onSamplerChange(key) },
-                                    label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = AccentViolet.copy(alpha = 0.28f),
-                                        selectedLabelColor = Color.White
-                                    )
+                                    selected = draft.sampler == k,
+                                    onClick = { onUpdateDraft { it.copy(sampler = k) } },
+                                    label = { Text(label) }
                                 )
                             }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
-                                value = state.stepsText,
-                                onValueChange = onStepsChange,
+                                value = draft.steps,
+                                onValueChange = { v -> onUpdateDraft { it.copy(steps = v.filter { c -> c.isDigit() }) } },
                                 label = { Text("Steps") },
-                                placeholder = { Text("15") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                modifier = Modifier.weight(1f)
                             )
+                            OutlinedTextField(
+                                value = draft.cfgScale,
+                                onValueChange = { v -> onUpdateDraft { it.copy(cfgScale = v) } },
+                                label = { Text("CFG Scale") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = draft.redo,
+                                onValueChange = { v -> onUpdateDraft { it.copy(redo = v.filter { c -> c.isDigit() }) } },
+                                label = { Text("Redo") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Text("LM Music Sampling (optional)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = draft.musicTemp,
+                                onValueChange = { v -> onUpdateDraft { it.copy(musicTemp = v) } },
+                                label = { Text("Temp") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = draft.musicTopK,
+                                onValueChange = { v -> onUpdateDraft { it.copy(musicTopK = v.filter { c -> c.isDigit() }) } },
+                                label = { Text("Top-K") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = draft.musicTopP,
+                                onValueChange = { v -> onUpdateDraft { it.copy(musicTopP = v) } },
+                                label = { Text("Top-P") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = draft.musicPenalty,
+                                onValueChange = { v -> onUpdateDraft { it.copy(musicPenalty = v) } },
+                                label = { Text("Penalty") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        TextButton(onClick = onResetAdvanced) {
+                            Icon(Icons.Filled.RestartAlt, null, modifier = Modifier.size(16.dp), tint = AccentAmber)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Reset to Recommended CPU/Low-RAM Defaults", color = AccentAmber)
                         }
                     }
                 }
             }
         }
 
+        // Primary Generate CTA (gated by real server health)
+        val canGenerate = draft.caption.isNotBlank() && ui.health.isUsable && !ui.generation.isActive
+        val ctaLabel = when {
+            ui.generation.isActive -> "Generating..."
+            ui.health.status == "offline" -> "Server Offline — Connect First"
+            ui.health.status == "failed" -> "Server Warmup Failed — Check Logs"
+            ui.health.status == "warming" -> "Server Warming Up..."
+            ui.health.status == "cold" -> "Server Cold — Wake Models First"
+            draft.mode == "score_only" -> "Generate ABC Score"
+            draft.batch > 1 -> "Generate ${draft.batch} Variations"
+            else -> "Generate Music"
+        }
         Button(
-            onClick = onGenerate,
-            enabled = !state.generation.isActive,
+            onClick = {
+                if (!ui.health.isUsable) onOpenConnect() else onGenerate()
+            },
+            enabled = draft.caption.isNotBlank() || !ui.health.isUsable,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp),
             shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
-        ) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (state.generation.isActive) "Generating..." else "Generate Song",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            colors = ButtonDefaults.buttonColors(
+                containerColor = when {
+                    !ui.health.isUsable -> StudioSurfaceHigh
+                    canGenerate -> AccentViolet
+                    else -> StudioSurfaceHigh
+                }
             )
+        ) {
+            Icon(Icons.Filled.AutoAwesome, null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(ctaLabel, fontWeight = FontWeight.Bold)
         }
+    }
 
-        Spacer(Modifier.height(16.dp))
+    if (showSavePromptDialog) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showSavePromptDialog = false },
+            containerColor = StudioSurface,
+            title = { Text("Bookmark Prompt", color = TextPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Prompt name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSavePrompt(name, draft.caption, draft.lyrics, draft.language, "")
+                        showSavePromptDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSavePromptDialog = false }) { Text("Cancel", color = TextSecondary) }
+            }
+        )
+    }
+
+    if (showImportDialog) {
+        var jsonInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            containerColor = StudioSurface,
+            title = { Text("Import Inputs JSON", color = TextPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = jsonInput,
+                    onValueChange = { jsonInput = it },
+                    label = { Text("Paste acemusic-generation-inputs JSON") },
+                    minLines = 5,
+                    maxLines = 10,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (onImportJson(jsonInput)) showImportDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
+                ) { Text("Import") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) { Text("Cancel", color = TextSecondary) }
+            }
+        )
+    }
+
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            containerColor = StudioSurface,
+            title = { Text("Exported Inputs JSON", color = TextPrimary) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(StudioBg, RoundedCornerShape(10.dp))
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = exportedJson.take(1500),
+                        color = TextSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(exportedJson))
+                        showExportDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
+                ) {
+                    Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExportDialog = false }) { Text("Close", color = TextSecondary) }
+            }
+        )
     }
 }
 
 @Composable
-private fun GenerationStatusCard(
-    state: MainUiState,
+private fun HealthPill(status: String, latencyMs: Long?, onClick: () -> Unit) {
+    val color = when (status) {
+        "ready" -> AccentEmerald
+        "busy", "warming", "connecting" -> AccentAmber
+        "failed", "offline", "cold" -> AccentRose
+        else -> TextSecondary
+    }
+    val text = when (status) {
+        "ready" -> if (latencyMs != null) "Ready · ${latencyMs}ms" else "Ready"
+        "busy" -> "Busy"
+        "warming" -> "Warming"
+        "cold" -> "Cold"
+        "failed" -> "Failed"
+        "connecting" -> "Connecting"
+        else -> "Offline"
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = color.copy(alpha = 0.16f),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+            Text(text, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun GenerationStudioCard(
+    gen: GenerationState,
+    activeDownload: DownloadTaskState?,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
-    onDismiss: () -> Unit,
-    onPlay: () -> Unit
+    onListen: () -> Unit,
+    onDownload: () -> Unit,
+    onShare: () -> Unit
 ) {
-    val gen = state.generation
-    val borderColor = when (gen.status) {
+    val stageColor = when (gen.status) {
         "complete" -> AccentEmerald
         "failed" -> AccentRose
-        "paused", "stopped" -> AccentAmber
+        "paused", "pausing", "stopped" -> AccentAmber
         else -> AccentViolet
     }
-
     Card(
         colors = CardDefaults.cardColors(containerColor = StudioSurfaceHigh),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.7f))
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = borderColor)
-                    Spacer(Modifier.width(8.dp))
+                Text(
+                    text = gen.title.ifBlank { "Generation" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = stageColor.copy(alpha = 0.18f)
+                ) {
                     Text(
-                        text = gen.status.replaceFirstChar { it.uppercase() } +
-                            if (gen.stage.isNotBlank()) " · ${gen.stage}" else "",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = borderColor
+                        text = gen.status.uppercase(),
+                        color = stageColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
-                if (!gen.isActive) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = TextSecondary)
+            }
+
+            if (gen.isReconnecting) {
+                Surface(
+                    color = AccentAmber.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Filled.CloudOff, null, tint = AccentAmber, modifier = Modifier.size(16.dp))
+                        Text(
+                            "Tunnel hiccup — reconnecting (attempt ${gen.reconnectAttempt})...",
+                            color = AccentAmber,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            // Stage pipeline chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("plan" to "Plan", "abc" to "Score", "music" to "Music", "first_window" to "Window", "dit" to "DiT", "decoder" to "Decode").forEach { (k, label) ->
+                    val active = gen.stage.equals(k, ignoreCase = true)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (active) AccentViolet else StudioSurface
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) Color.White else TextSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }
@@ -518,75 +971,223 @@ private fun GenerationStatusCard(
                 if (frac != null) {
                     LinearProgressIndicator(
                         progress = { frac },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp)),
                         color = AccentViolet,
                         trackColor = StudioBorder
                     )
                 } else {
                     LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(4.dp)),
                         color = AccentViolet,
                         trackColor = StudioBorder
                     )
                 }
             }
 
+            // Telemetry line
             Text(
                 text = buildString {
-                    append("Elapsed: ${formatSeconds(gen.elapsedSeconds)}")
+                    append("Elapsed ${String.format("%.0f", gen.elapsedSeconds)}s")
                     if (gen.generatedAudioSeconds > 0.0) {
-                        append("  •  Audio: ${formatSeconds(gen.generatedAudioSeconds)}")
+                        append(" · Audio ${String.format("%.1f", gen.generatedAudioSeconds)}s")
                     }
-                    if (gen.planBpm != null) append("  •  ${gen.planBpm} BPM")
-                    if (gen.planKey != null) append("  •  ${gen.planKey}")
+                    if (gen.progressTotal != null && gen.progressTotal > 0) {
+                        append(" · ${gen.progressCurrent}/${gen.progressTotal}")
+                    }
+                    if (gen.tokens > 0) append(" · ${gen.tokens} tok")
+                    gen.resolvedSeed?.let { append(" · Seed $it") }
                 },
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )
 
-            gen.errorMessage?.let { err ->
-                Text(err, style = MaterialTheme.typography.bodySmall, color = AccentRose)
+            // Plan metadata pills
+            if (gen.planBpm != null || !gen.planKey.isNullOrBlank()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    gen.planBpm?.let { SmallBadge("$it BPM") }
+                    gen.planKey?.takeIf { it.isNotBlank() }?.let { SmallBadge(it) }
+                    gen.planMeter?.takeIf { it.isNotBlank() }?.let { SmallBadge(it) }
+                    gen.planLanguage?.takeIf { it.isNotBlank() }?.let { SmallBadge(it.uppercase()) }
+                }
             }
 
+            // Auto-download status bar
+            if (activeDownload != null && activeDownload.songId == gen.sessionId) {
+                val dlColor = when (activeDownload.status) {
+                    "saved" -> AccentEmerald
+                    "failed" -> AccentRose
+                    else -> AccentAmber
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = when (activeDownload.status) {
+                            "saved" -> "Saved offline (${AudioDownloader.formatBytes(activeDownload.bytesRead)})"
+                            "failed" -> "Download failed: ${activeDownload.error}"
+                            else -> "Downloading ${activeDownload.format.uppercase()} · ${AudioDownloader.formatBytes(activeDownload.bytesRead)}" +
+                                (activeDownload.totalBytes.takeIf { it > 0 }?.let { " / ${AudioDownloader.formatBytes(it)}" } ?: "")
+                        },
+                        color = dlColor,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    if (activeDownload.status == "downloading") {
+                        val f = activeDownload.progressFraction
+                        if (f != null) {
+                            LinearProgressIndicator(
+                                progress = { f },
+                                modifier = Modifier.fillMaxWidth().height(4.dp),
+                                color = AccentAmber,
+                                trackColor = StudioBorder
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().height(4.dp),
+                                color = AccentAmber,
+                                trackColor = StudioBorder
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (gen.abcPreview.isNotBlank()) {
+                Text(
+                    text = gen.abcPreview.takeLast(240),
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(StudioBg, RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                )
+            }
+
+            gen.errorMessage?.let { err ->
+                Text(err, color = AccentRose, style = MaterialTheme.typography.bodySmall)
+            }
+
+            // Controls
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (gen.isActive) {
-                    OutlinedButton(onClick = onPause, shape = RoundedCornerShape(10.dp)) {
-                        Icon(Icons.Rounded.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
+                    OutlinedButton(onClick = onPause) {
+                        Icon(Icons.Filled.Pause, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Pause")
                     }
-                    OutlinedButton(onClick = onStop, shape = RoundedCornerShape(10.dp)) {
-                        Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                    OutlinedButton(onClick = onStop) {
+                        Icon(Icons.Filled.Stop, null, Modifier.size(16.dp), tint = AccentRose)
                         Spacer(Modifier.width(4.dp))
-                        Text("Stop")
+                        Text("Stop", color = AccentRose)
                     }
                 } else if (gen.status == "paused") {
                     Button(
                         onClick = onResume,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentAmber)
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Resume")
                     }
+                    OutlinedButton(onClick = onStop) {
+                        Text("Stop", color = AccentRose)
+                    }
                 }
 
-                if (gen.generatedAudioSeconds > 0.0 || gen.status in setOf("complete", "stopped")) {
+                if (!gen.isScoreOnly && (gen.status == "complete" || gen.generatedAudioSeconds > 0.5)) {
                     Button(
-                        onClick = onPlay,
-                        shape = RoundedCornerShape(10.dp),
+                        onClick = onListen,
                         colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald)
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Listen")
+                    }
+                    OutlinedButton(onClick = onDownload) {
+                        Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (gen.autoDownloadState == "saved") "Re-save" else "Save")
+                    }
+                    OutlinedButton(onClick = onShare) {
+                        Icon(Icons.Filled.Share, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Share")
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SmallBadge(text: String) {
+    Surface(shape = RoundedCornerShape(8.dp), color = StudioSurface) {
+        Text(text, color = AccentAmber, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+    }
+}
+
+@Composable
+private fun SmallStepper(
+    label: String,
+    value: Int,
+    onDec: () -> Unit,
+    onInc: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(10.dp), color = StudioSurface) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = onDec, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Remove, null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text(if (value > 0) "+$value" else "$value", style = MaterialTheme.typography.labelMedium, color = AccentViolet, fontWeight = FontWeight.Bold)
+            }
+            IconButton(onClick = onInc, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Add, null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniToggle(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+            Text(subtitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+private fun formatDurationLabel(seconds: Int): String {
+    return if (seconds >= 60) {
+        val m = seconds / 60
+        val s = seconds % 60
+        if (s == 0) "${m}m" else "${m}m ${s}s"
+    } else "${seconds}s"
 }
