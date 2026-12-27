@@ -193,6 +193,12 @@ def main() -> None:
         # Audio decoder -> F16
         run(f"python3 src/cpp/convert/convert_audio_decoder.py --decoder {MODELS_DIR}/decoder --out {dec_gguf} --f16", cwd=REPO_DIR, env=env)
 
+    # Ensure lm.gguf exists (audio worker reads tokenizer vocabulary from it; --bits 8 loads lm-Q8_0.gguf)
+    lm_gguf_link = os.path.join(GGUF_DIR, "lm.gguf")
+    if MODE == "cpu" and os.path.exists(lm_gguf_q8) and not os.path.exists(lm_gguf_link):
+        os.symlink(lm_gguf_q8, lm_gguf_link)
+        print(f"Symlinked {lm_gguf_link} -> {lm_gguf_q8} for audio worker tokenizer.", flush=True)
+
     # 8. Start acemusic HTTP API server (stream log cleanly if warmup fails)
     import json
     log_file = open("/tmp/acemusic.log", "w", encoding="utf-8")
