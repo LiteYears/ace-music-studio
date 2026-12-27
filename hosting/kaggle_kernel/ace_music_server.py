@@ -199,13 +199,33 @@ def main() -> None:
         os.symlink(lm_gguf_q8, lm_gguf_link)
         print(f"Symlinked {lm_gguf_link} -> {lm_gguf_q8} for audio worker tokenizer.", flush=True)
 
+    # On CPU-only hosts, acemusic's built-in 35-second warmup song (midpoint 16 steps = 32 passes)
+    # takes 30-60 minutes before readiness flips to 'ready'. Patch engine.py to honor ACEMUSIC_SKIP_WARMUP=1.
+    if MODE == "cpu":
+        engine_py = os.path.join(REPO_DIR, "acemusic", "engine.py")
+        with open(engine_py, "r", encoding="utf-8") as ef:
+            etxt = ef.read()
+        target_line = "                self.pipeline.run(warm)\n                self.check_warmup(warm)"
+        replacement_block = (
+            "                if os.environ.get('ACEMUSIC_SKIP_WARMUP') == '1':\n"
+            "                    log.info('skipping startup warmup song (ACEMUSIC_SKIP_WARMUP=1)')\n"
+            "                else:\n"
+            "                    self.pipeline.run(warm)\n"
+            "                    self.check_warmup(warm)"
+        )
+        if target_line in etxt:
+            with open(engine_py, "w", encoding="utf-8") as ef:
+                ef.write(etxt.replace(target_line, replacement_block, 1))
+            print("Patched engine.py to skip slow CPU warmup song (ready in seconds!).", flush=True)
+        env["ACEMUSIC_SKIP_WARMUP"] = "1"
+
     # 8. Start acemusic HTTP API server (stream log cleanly if warmup fails)
     import json
     log_file = open("/tmp/acemusic.log", "w", encoding="utf-8")
     proc = subprocess.Popen(server_args, env=env, stdout=log_file, stderr=subprocess.STDOUT)
 
     print("Waiting for acemusic service to report readiness='ready'...", flush=True)
-    for _ in range(180):
+    for attempt in range(180):
         if proc.poll() is not None:
             print("ERROR: acemusic exited early. Full log:", flush=True)
             with open("/tmp/acemusic.log", "r", encoding="utf-8", errors="replace") as lf:
@@ -224,6 +244,8 @@ def main() -> None:
                         print(lf.read()[-6000:], flush=True)
                     proc.terminate()
                     sys.exit(1)
+                if attempt % 6 == 0:
+                    print(f"  still starting... readiness={readiness!r} ({attempt * 5}s elapsed)", flush=True)
         except Exception:
             pass
         time.sleep(5)
