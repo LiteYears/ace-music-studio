@@ -101,6 +101,12 @@ def main() -> None:
     nproc = max(1, os.cpu_count() or 2)
     run(f"cmake --build src/cpp/build -j{nproc} --target acemusic-lm acemusic-audio llama-quantize", cwd=REPO_DIR, env=env)
     env["ACEMUSIC_CPP_DIR"] = BUILD_DIR
+    env["LD_LIBRARY_PATH"] = f"{BUILD_DIR}/bin:{BUILD_DIR}:{env.get('LD_LIBRARY_PATH', '')}"
+
+    # Quick diagnostics for C++ binaries, shared libraries, and Python worker imports
+    run(f"ls -lh {BUILD_DIR}/acemusic-lm {BUILD_DIR}/acemusic-audio {BUILD_DIR}/bin/ 2>&1 || true", env=env)
+    run(f"ldd {BUILD_DIR}/acemusic-lm {BUILD_DIR}/acemusic-audio 2>&1 | grep -E 'not found|=>' | head -n 40 || true", env=env)
+    run(f"python3 -c 'import acemusic.engine, acemusic.backend.cpp.worker; print(\"Python worker imports OK!\")'", cwd=REPO_DIR, env=env)
 
     # 5. Configure CPU low-RAM staged mode (Q8_0 LM) vs GPU mode
     server_args = [
@@ -187,22 +193,31 @@ def main() -> None:
         # Audio decoder -> F16
         run(f"python3 src/cpp/convert/convert_audio_decoder.py --decoder {MODELS_DIR}/decoder --out {dec_gguf} --f16", cwd=REPO_DIR, env=env)
 
-    # 8. Start acemusic HTTP API server
+    # 8. Start acemusic HTTP API server (stream log cleanly if warmup fails)
+    import json
     log_file = open("/tmp/acemusic.log", "w", encoding="utf-8")
     proc = subprocess.Popen(server_args, env=env, stdout=log_file, stderr=subprocess.STDOUT)
 
-    print("Waiting for acemusic service to report ready...", flush=True)
-    for _ in range(120):
+    print("Waiting for acemusic service to report readiness='ready'...", flush=True)
+    for _ in range(180):
         if proc.poll() is not None:
-            print("ERROR: acemusic exited early. Log tail:", flush=True)
+            print("ERROR: acemusic exited early. Full log:", flush=True)
             with open("/tmp/acemusic.log", "r", encoding="utf-8", errors="replace") as lf:
-                print(lf.read()[-3000:], flush=True)
+                print(lf.read()[-6000:], flush=True)
             sys.exit(1)
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/info", timeout=3) as resp:
-                if resp.status == 200:
-                    print(f"READY! acemusic API is live on port {PORT} (MODE={MODE}, Q8_0+staged).", flush=True)
+                info = json.loads(resp.read().decode("utf-8", "replace"))
+                readiness = info.get("readiness", "")
+                if readiness == "ready":
+                    print(f"READY! acemusic API is live on port {PORT} ({info.get('lm_backend')} / {info.get('audio_backend')}).", flush=True)
                     break
+                if readiness == "failed":
+                    print(f"ERROR: acemusic warmup FAILED! /api/info={info}", flush=True)
+                    with open("/tmp/acemusic.log", "r", encoding="utf-8", errors="replace") as lf:
+                        print(lf.read()[-6000:], flush=True)
+                    proc.terminate()
+                    sys.exit(1)
         except Exception:
             pass
         time.sleep(5)
