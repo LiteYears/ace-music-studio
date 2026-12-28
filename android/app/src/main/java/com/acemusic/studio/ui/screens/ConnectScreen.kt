@@ -82,6 +82,7 @@ fun ConnectScreen(
     onRefreshLogs: (errorsOnly: Boolean) -> Unit,
     onUpdateHfToken: (String) -> Unit,
     onSwitchSpaceMode: (String) -> Unit,
+    onRefreshQuota: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var urlInput by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
@@ -240,12 +241,28 @@ fun ConnectScreen(
                                         color = TextPrimary,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    Text(
-                                        text = "${rem}s / ${limit}s left$resetText",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = qColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${rem}s / ${limit}s left$resetText",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = qColor,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        IconButton(
+                                            onClick = onRefreshQuota,
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = "Refresh quota",
+                                                tint = TextSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
                                 androidx.compose.material3.LinearProgressIndicator(
                                     progress = { frac },

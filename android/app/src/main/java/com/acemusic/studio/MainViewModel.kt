@@ -182,7 +182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val cachedCount = _ui.value.songs.size
-        logEvent("App started (v2.4.0) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
+        logEvent("App started (v2.4.1) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
         if (settings.serverUrl.isNotBlank()) {
             connectAndSync(showToast = false)
         }
@@ -452,10 +452,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _ui.update { it.copy(hfTokenStatus = status, hfTokenUpdating = false) }
                 logEvent("HF token updated: @${status.username ?: "ok"} (source=${status.source})")
                 emitMessage(message)
+                refreshQuota(showToast = false)
             } catch (e: Exception) {
                 _ui.update { it.copy(hfTokenUpdating = false) }
                 logEvent("HF token update failed: ${e.message}", isError = true)
                 emitMessage(e.message ?: "Failed to update HF token")
+            }
+        }
+    }
+
+    fun refreshQuota(showToast: Boolean = true) {
+        if (settings.serverUrl.isBlank()) {
+            if (showToast) emitMessage("Connect to a server first.")
+            return
+        }
+        viewModelScope.launch {
+            val startMs = SystemClock.elapsedRealtime()
+            try {
+                val info = api.getInfo(maxAttempts = 2)
+                val rtt = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
+                val status = mapServerHealthStatus(info)
+                _ui.update {
+                    it.copy(
+                        serverInfo = info,
+                        spaceMode = info.spaceMode,
+                        health = ConnectionHealth(
+                            status = status,
+                            latencyMs = rtt,
+                            lastCheckedMs = System.currentTimeMillis(),
+                            consecutiveFailures = 0,
+                            error = if (info.readiness == "failed") "Server model warmup failed." else null
+                        )
+                    )
+                }
+                launch { loadHfTokenStatus() }
+                val rem = info.quotaRemainingSec
+                val limit = info.quotaDailyLimitSec ?: 300
+                val msg = if (rem != null) "Quota refreshed: ${rem}s / ${limit}s left" else "Server status refreshed (${rtt}ms)"
+                logEvent(msg)
+                if (showToast) emitMessage(msg)
+            } catch (e: Exception) {
+                logEvent("Quota refresh failed: ${e.message}", isError = true)
+                if (showToast) emitMessage(e.message ?: "Failed to refresh quota")
             }
         }
     }

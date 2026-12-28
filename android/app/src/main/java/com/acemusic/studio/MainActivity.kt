@@ -203,7 +203,8 @@ class MainActivity : ComponentActivity() {
                                 onDownloadGenerated = { id, title -> viewModel.downloadSong(id, title) },
                                 onShareGenerated = viewModel::shareSong,
                                 onOpenConnect = { viewModel.selectTab(3) },
-                                onSwitchSpaceMode = viewModel::switchSpaceMode
+                                onSwitchSpaceMode = viewModel::switchSpaceMode,
+                                onRefreshQuota = { viewModel.refreshQuota(showToast = true) }
                             )
 
                             1 -> LibraryScreen(
@@ -263,7 +264,8 @@ class MainActivity : ComponentActivity() {
                                 onWakeServer = viewModel::wakeServer,
                                 onRefreshLogs = viewModel::refreshLogs,
                                 onUpdateHfToken = viewModel::updateHfToken,
-                                onSwitchSpaceMode = viewModel::switchSpaceMode
+                                onSwitchSpaceMode = viewModel::switchSpaceMode,
+                                onRefreshQuota = { viewModel.refreshQuota(showToast = true) }
                             )
                         }
                     }

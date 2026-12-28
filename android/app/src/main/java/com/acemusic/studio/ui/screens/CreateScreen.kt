@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Share
@@ -122,6 +123,7 @@ fun CreateScreen(
     onShareGenerated: (id: String, title: String) -> Unit,
     onOpenConnect: () -> Unit,
     onSwitchSpaceMode: (String) -> Unit,
+    onRefreshQuota: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val draft = ui.draft
@@ -233,12 +235,28 @@ fun CreateScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Text(
-                            text = "${qRem}s / ${qLimit}s left$resetText",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = qColor,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${qRem}s / ${qLimit}s left$resetText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = qColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(
+                                onClick = onRefreshQuota,
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "Refresh quota",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                     LinearProgressIndicator(
                         progress = { frac },
