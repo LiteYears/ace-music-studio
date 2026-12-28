@@ -233,7 +233,9 @@ class AceMusicApi(
         }
         return try {
             val obj = JSONObject(body)
-            obj.optString("error").ifBlank { fallback.ifBlank { "HTTP $code error" } }
+            obj.optString("error")
+                .ifBlank { obj.optString("detail") }
+                .ifBlank { fallback.ifBlank { "HTTP $code error" } }
         } catch (_: Exception) {
             when (code) {
                 401, 403 -> "Access denied (HTTP $code). Check your Bearer token or tunnel host settings."
@@ -563,10 +565,20 @@ class AceMusicApi(
                     body.byteStream().use { input ->
                         FileOutputStream(tempFile).use { output ->
                             val buffer = ByteArray(16 * 1024)
+                            var checkedHeader = false
                             while (true) {
                                 coroutineContext.ensureActive()
                                 val read = input.read(buffer)
                                 if (read == -1) break
+                                if (!checkedHeader && read > 0) {
+                                    val head = String(buffer, 0, minOf(read, 128), Charsets.UTF_8)
+                                        .trimStart()
+                                        .lowercase()
+                                    if (head.startsWith("<!doctype") || head.startsWith("<html")) {
+                                        throw ApiException(502, "Tunnel returned an HTML error page instead of audio.")
+                                    }
+                                    checkedHeader = true
+                                }
                                 output.write(buffer, 0, read)
                                 bytesRead += read
 
@@ -684,6 +696,41 @@ class AceMusicApi(
 
     suspend fun setRating(sessionId: String, rating: Int) =
         updateSong(sessionId = sessionId, rating = rating)
+
+    suspend fun uploadAudioFile(
+        file: File,
+        filename: String,
+        mimeType: String?,
+        workspace: String = "default"
+    ): String = withContext(Dispatchers.IO) {
+        try {
+            val encodedName = URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
+            val encodedWs = URLEncoder.encode(workspace, "UTF-8").replace("+", "%20")
+            val media = (mimeType ?: "application/octet-stream").toMediaTypeOrNull()
+                ?: "application/octet-stream".toMediaType()
+            val body = okhttp3.RequestBody.create(media, file)
+            val req = requestBuilder("/api/library/upload")
+                .header("X-Filename", encodedName)
+                .header("X-Workspace", encodedWs)
+                .post(body)
+                .build()
+            uploadClient.newCall(req).execute().use { resp ->
+                val respBody = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    throw ApiException(
+                        resp.code,
+                        parseErrorMessage(resp.code, respBody, resp.message, resp.header("Content-Type"))
+                    )
+                }
+                val obj = if (respBody.isBlank()) JSONObject() else JSONObject(respBody)
+                obj.optString("id")
+            }
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: IOException) {
+            throw ApiException(0, friendlyNetworkError(e))
+        }
+    }
 
     suspend fun uploadAudio(
         bytes: ByteArray,

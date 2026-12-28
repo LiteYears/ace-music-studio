@@ -80,6 +80,7 @@ fun MiniPlayerBar(
     onExpand: () -> Unit,
     onClose: () -> Unit,
     onRetry: () -> Unit,
+    onStreamFallback: () -> Unit = onRetry,
     modifier: Modifier = Modifier
 ) {
     if (state.songId == null) return
@@ -153,8 +154,12 @@ fun MiniPlayerBar(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            TextButton(onClick = onRetry) {
-                                Text("Retry", color = AccentAmber, style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = if (state.canStreamFallback) onStreamFallback else onRetry) {
+                                Text(
+                                    if (state.canStreamFallback) "Stream" else "Retry",
+                                    color = AccentAmber,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
                             }
                         }
                     } else {
@@ -246,6 +251,7 @@ fun NowPlayingSheet(
     onCycleRepeat: () -> Unit,
     onCycleSpeed: () -> Unit,
     onRetry: () -> Unit,
+    onStreamFallback: () -> Unit = onRetry,
     onLike: () -> Unit,
     onDislike: () -> Unit,
     onDownload: () -> Unit,
@@ -339,8 +345,14 @@ fun NowPlayingSheet(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(onClick = onRetry) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Retry", tint = AccentAmber)
+                        if (state.canStreamFallback) {
+                            TextButton(onClick = onStreamFallback) {
+                                Text("Stream", color = AccentAmber)
+                            }
+                        } else {
+                            IconButton(onClick = onRetry) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Retry", tint = AccentAmber)
+                            }
                         }
                     }
                 }

@@ -6,10 +6,12 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -39,6 +41,7 @@ data class PlayerState(
     val title: String = "",
     val coverUrl: String? = null,
     val isOffline: Boolean = false,
+    val canStreamFallback: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val isSeeking: Boolean = false,
@@ -68,8 +71,12 @@ class AudioPlayerManager(
         .setReadTimeoutMs(45_000)
         .setAllowCrossProtocolRedirects(true)
 
-    private val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory))
+    // MUST wrap httpFactory in DefaultDataSource.Factory so BOTH file:// (offline)
+    // and http(s):// (tunnel streaming) URIs play properly without throwing "Source error".
+    private val dataSourceFactory = DefaultDataSource.Factory(context.applicationContext, httpFactory)
+
+    private val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(context.applicationContext).setDataSourceFactory(dataSourceFactory))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -118,17 +125,29 @@ class AudioPlayerManager(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                val friendly = when (error.errorCode) {
-                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-                        "Audio not ready or tunnel returned an HTTP error. Try downloading the track."
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                        "Tunnel connection lost while streaming audio. Tap Retry or play offline."
-                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
-                        "Audio stream was incomplete or tunnel returned an error page."
-                    else -> error.localizedMessage ?: "Playback failed"
+                val track = lastLoadedTrack
+                val wasOffline = _state.value.isOffline
+                val detail = error.cause?.localizedMessage?.takeIf { it.isNotBlank() }
+                val friendly = when {
+                    wasOffline && track != null ->
+                        "Offline file failed to play (${detail ?: "corrupt or unreadable"}). Tap Stream or re-download."
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                        "Audio not ready or server returned an HTTP error${detail?.let { " ($it)" } ?: ""}."
+                    error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                        "Tunnel connection lost while streaming. Tap Retry or download offline."
+                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+                        "Audio stream was incomplete or server returned an error page."
+                    else -> detail ?: error.localizedMessage ?: "Playback failed"
                 }
-                _state.update { it.copy(isPlaying = false, isBuffering = false, error = friendly) }
+                _state.update {
+                    it.copy(
+                        isPlaying = false,
+                        isBuffering = false,
+                        canStreamFallback = wasOffline && !track?.remoteUrl.isNullOrBlank(),
+                        error = friendly
+                    )
+                }
             }
         })
     }
@@ -142,13 +161,14 @@ class AudioPlayerManager(
         preferOffline: Boolean = true,
         queueTracks: List<QueueTrack>? = null
     ) {
+        val validLocal = localFile?.takeIf { it.exists() && it.length() > 0L }
         val track = QueueTrack(
             id = songId,
             title = title,
-            localPath = localFile?.takeIf { it.exists() }?.absolutePath,
+            localPath = validLocal?.absolutePath,
             remoteUrl = url,
             coverUrl = coverUrl,
-            isOffline = preferOffline && localFile != null && localFile.exists()
+            isOffline = preferOffline && validLocal != null
         )
         if (!queueTracks.isNullOrEmpty()) {
             queue = queueTracks
@@ -164,6 +184,12 @@ class AudioPlayerManager(
             }
         }
         loadAndPlay(track)
+    }
+
+    fun playOnlineFallback() {
+        val track = lastLoadedTrack ?: return
+        if (track.remoteUrl.isBlank()) return
+        loadAndPlay(track.copy(isOffline = false))
     }
 
     private fun playAtIndex(index: Int) {
@@ -182,8 +208,19 @@ class AudioPlayerManager(
         }
 
         val mediaUri = if (useOffline) Uri.fromFile(offlineFile) else Uri.parse(track.remoteUrl)
+        val mediaItem = MediaItem.Builder()
+            .setUri(mediaUri)
+            .setMediaId(track.id)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title.ifBlank { "Untitled" })
+                    .setArtist("ACE Music Studio")
+                    .build()
+            )
+            .build()
+
         player.stop()
-        player.setMediaItem(MediaItem.fromUri(mediaUri))
+        player.setMediaItem(mediaItem)
         player.prepare()
         player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
         player.playWhenReady = true
@@ -194,6 +231,7 @@ class AudioPlayerManager(
                 title = track.title,
                 coverUrl = track.coverUrl,
                 isOffline = useOffline,
+                canStreamFallback = false,
                 isBuffering = true,
                 isSeeking = false,
                 positionMs = 0L,

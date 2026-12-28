@@ -776,6 +776,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             ev.elapsed?.let { g = g.copy(elapsedSeconds = it) }
                             ev.seed?.let { g = g.copy(resolvedSeed = it) }
                             when (ev.event) {
+                                "status" -> ev.samples?.takeIf { it > 0L }?.let { samples ->
+                                    g = g.copy(generatedAudioSeconds = samples.toDouble() / ev.sampleRate.coerceAtLeast(1))
+                                }
                                 "audio" -> ev.audioEndSample?.let { endSample ->
                                     g = g.copy(generatedAudioSeconds = endSample.toDouble() / ev.sampleRate.coerceAtLeast(1))
                                 }
@@ -1184,23 +1187,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun uploadAudio(uri: Uri) {
         viewModelScope.launch {
             _ui.update { it.copy(uploadingAudio = true) }
+            var tempFile: File? = null
             try {
                 val app = getApplication<Application>()
-                val (filename, mimeType, bytes) = withContext(Dispatchers.IO) {
+                val (filename, mimeType, file) = withContext(Dispatchers.IO) {
                     val name = resolveDisplayName(app, uri) ?: "upload.mp3"
                     val mime = app.contentResolver.getType(uri)
-                    val data = app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("Could not read selected file")
-                    if (data.size > 300 * 1024 * 1024) throw IllegalArgumentException("File exceeds 300 MB limit")
-                    Triple(name, mime, data)
+                    val tmp = File(app.cacheDir, "upload_${System.currentTimeMillis()}.tmp")
+                    var copied = 0L
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { output ->
+                            val buf = ByteArray(32 * 1024)
+                            while (true) {
+                                val r = input.read(buf)
+                                if (r == -1) break
+                                copied += r
+                                if (copied > 300L * 1024L * 1024L) {
+                                    throw IllegalArgumentException("File exceeds 300 MB limit")
+                                }
+                                output.write(buf, 0, r)
+                            }
+                            output.flush()
+                        }
+                    } ?: throw IllegalStateException("Could not read selected file")
+                    if (copied <= 0L) throw IllegalArgumentException("Selected file is empty")
+                    Triple(name, mime, tmp)
                 }
-                api.uploadAudio(bytes, filename, mimeType, _ui.value.selectedWorkspace ?: "default")
+                tempFile = file
+                api.uploadAudioFile(file, filename, mimeType, _ui.value.selectedWorkspace ?: "default")
                 _ui.update { it.copy(uploadingAudio = false) }
                 emitMessage("Uploaded $filename to library")
                 refreshLibrary(reset = true)
             } catch (e: Exception) {
                 _ui.update { it.copy(uploadingAudio = false) }
                 emitMessage(e.message ?: "Upload failed")
+            } finally {
+                tempFile?.delete()
             }
         }
     }

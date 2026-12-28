@@ -54,8 +54,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Auth-aware Coil ImageLoader so protected tunnel cover images load cleanly.
-        val imageClient = OkHttpClient.Builder()
+        // Share pooled OkHttpClient with auth headers so tunnel cover images load cleanly.
+        val imageClient = viewModel.api.httpClient.newBuilder()
             .addInterceptor { chain ->
                 val builder = chain.request().newBuilder()
                 viewModel.api.authHeaders().forEach { (k, v) -> builder.header(k, v) }
@@ -102,7 +102,8 @@ class MainActivity : ComponentActivity() {
                                 onSeekCommit = viewModel.player::seekTo,
                                 onExpand = { showExpandedPlayer = true },
                                 onClose = viewModel.player::stop,
-                                onRetry = viewModel.player::retry
+                                onRetry = viewModel.player::retry,
+                                onStreamFallback = viewModel.player::playOnlineFallback
                             )
                             NavigationBar(containerColor = StudioSurface) {
                                 val items = listOf(
@@ -247,6 +248,7 @@ class MainActivity : ComponentActivity() {
                         onCycleRepeat = viewModel.player::cycleRepeatMode,
                         onCycleSpeed = viewModel.player::cycleSpeed,
                         onRetry = viewModel.player::retry,
+                        onStreamFallback = viewModel.player::playOnlineFallback,
                         onLike = { viewModel.toggleRating(activeId, 1) },
                         onDislike = { viewModel.toggleRating(activeId, -1) },
                         onDownload = { viewModel.downloadSong(activeId, playerState.title) },

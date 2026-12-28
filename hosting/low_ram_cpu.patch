@@ -217,10 +217,10 @@ index dd2adf6..35f1854 100644
      auto since  = [](clock::time_point start) {
          return std::chrono::duration<double>(clock::now() - start).count();
 diff --git a/src/cpp/tools/acemusic-lm.cpp b/src/cpp/tools/acemusic-lm.cpp
-index 4bbfe15..57689b5 100644
+index 4bbfe15..ea1f315 100644
 --- a/src/cpp/tools/acemusic-lm.cpp
 +++ b/src/cpp/tools/acemusic-lm.cpp
-@@ -678,29 +678,56 @@ int main(int argc, char ** argv) {
+@@ -678,29 +678,67 @@ int main(int argc, char ** argv) {
  #endif
  
      std::string model_path, drafter_path, lora_path;
@@ -278,14 +278,25 @@ index 4bbfe15..57689b5 100644
 +        fprintf(stderr, "Usage: acemusic-lm --model <lm.gguf> [--drafter <d.gguf>] [--context N] [--gpu-layers N] [--threads N] [--low-ram]\n");
 +        return 1;
 +    }
-+    if (low_ram && !explicit_context) {
-+        context = 8192;
-+        fprintf(stderr, "[LM] low-RAM mode enabled: context=%d, batch=128\n", context);
++    if (low_ram) {
++        int cap = 10240;
++        if (const char * max_env = std::getenv("ACEMUSIC_MAX_CONTEXT")) {
++            const int parsed = std::atoi(max_env);
++            if (parsed > 0) {
++                cap = parsed;
++            }
++        }
++        if (!explicit_context || context > cap) {
++            fprintf(stderr, "[LM] low-RAM mode enabled: context=%d (clamped from %d), batch=128\n", cap, context);
++            context = cap;
++        } else {
++            fprintf(stderr, "[LM] low-RAM mode enabled: context=%d, batch=128\n", context);
++        }
 +    }
      // A drafter must match the target depth and injection declared in its metadata.
      bool ortho = false;
      if (expected_epsilon >= 0 || !drafter_path.empty()) {
-@@ -744,6 +771,9 @@ int main(int argc, char ** argv) {
+@@ -744,6 +782,9 @@ int main(int argc, char ** argv) {
          threads = 1;
      }
      Engine                             e;
@@ -295,7 +306,7 @@ index 4bbfe15..57689b5 100644
      // With a draft model, llama.cpp's own helpers create both models and contexts with the
      // settings its speculation needs (state snapshots of the recurrent layers among them).
      common_params                      params;
-@@ -828,6 +858,12 @@ int main(int argc, char ** argv) {
+@@ -828,6 +869,12 @@ int main(int argc, char ** argv) {
          report_devices();
          report_model_params("target", mparams);
          e.model = llama_model_load_from_file(model_path.c_str(), mparams);
@@ -308,7 +319,7 @@ index 4bbfe15..57689b5 100644
          if (!e.model) {
              fprintf(stderr, "[LM] FATAL: cannot load %s\n", model_path.c_str());
              return 1;
-@@ -843,6 +879,16 @@ int main(int argc, char ** argv) {
+@@ -843,6 +890,16 @@ int main(int argc, char ** argv) {
              }
              report_context_params("target", cparams);
              e.context = llama_init_from_model(e.model, cparams);

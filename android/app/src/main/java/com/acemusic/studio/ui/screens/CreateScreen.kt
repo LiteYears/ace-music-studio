@@ -518,8 +518,12 @@ fun CreateScreen(
                     }
                 }
 
-                MiniToggle("Stream while generating", "Off = whole-song AB3 (faster on CPU)", draft.streaming) { v ->
-                    onUpdateDraft { it.copy(streaming = v) }
+                MiniToggle(
+                    "Stream while generating",
+                    if (draft.mode == "score_only") "Disabled in Score Only mode" else "Off = whole-song AB3 (faster on CPU)",
+                    draft.streaming && draft.mode != "score_only"
+                ) { v ->
+                    if (draft.mode != "score_only") onUpdateDraft { it.copy(streaming = v) }
                 }
                 MiniToggle("Auto-download when complete", "Saves to Music/ACE Music Studio", ui.autoDownloadOnComplete, onToggleAutoDownload)
                 MiniToggle("Auto-play when ready", "Starts playback immediately", ui.autoPlayOnComplete, onToggleAutoPlay)
@@ -714,7 +718,7 @@ fun CreateScreen(
             onClick = {
                 if (!ui.health.isUsable) onOpenConnect() else onGenerate()
             },
-            enabled = draft.caption.isNotBlank() || !ui.health.isUsable,
+            enabled = (draft.caption.isNotBlank() && !ui.generation.isActive) || !ui.health.isUsable,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp),

@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -228,6 +228,12 @@ fun LibraryScreen(
                 TextButton(onClick = onSearch) { Text("Go", color = AccentViolet) }
             },
             singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onSearch = { onSearch() }
+            ),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(
@@ -291,7 +297,7 @@ fun LibraryScreen(
             )
             AssistChip(
                 onClick = { showCreateCollectionDialog = "pl" },
-                leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null, Modifier.size(14.dp)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(14.dp)) },
                 label = { Text("Playlist") }
             )
         }
@@ -547,13 +553,20 @@ private fun SongCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val statusColor = when (song.status) {
+                    "complete" -> if (song.seconds > 0) AccentAmber else AccentEmerald
+                    "stopped" -> AccentAmber
+                    "failed" -> AccentRose
+                    "running", "queued", "created" -> AccentViolet
+                    else -> TextSecondary
+                }
                 Text(
                     text = buildString {
                         if (song.seconds > 0) append("${song.seconds.toInt()}s")
                         else append(song.status)
                         song.seed?.let { append(" · Seed $it") }
                     },
-                    color = AccentAmber,
+                    color = statusColor,
                     style = MaterialTheme.typography.labelSmall
                 )
             }
@@ -723,7 +736,7 @@ private fun SongDetailSheet(
                 if (playlists.isNotEmpty()) {
                     AssistChip(
                         onClick = { showPlaylistPicker = true },
-                        leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null, Modifier.size(14.dp)) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(14.dp)) },
                         label = { Text("Add to Playlist") }
                     )
                 }

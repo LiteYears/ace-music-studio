@@ -113,6 +113,13 @@ class AudioDownloader(
                 val fileName = sourceFile.name
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val resolver = context.contentResolver
+                    val relativePath = "${Environment.DIRECTORY_MUSIC}/ACE Music Studio/"
+                    // Remove any previous copy with the exact same name in our folder to avoid (1)/(2) duplicates.
+                    resolver.delete(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?",
+                        arrayOf(fileName, relativePath)
+                    )
                     val values = ContentValues().apply {
                         put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Audio.Media.TITLE, title.ifBlank { fileName })

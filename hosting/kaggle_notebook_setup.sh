@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-MODE="${MODE:-cpu}"
+MODE="${MODE:-auto}"
 PORT="${ACEMUSIC_PORT:-23765}"
 export PATH="$HOME/.local/bin:$PATH"
 export ACEMUSIC_ALLOWED_HOSTS="*"
