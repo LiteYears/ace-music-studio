@@ -81,6 +81,7 @@ fun ConnectScreen(
     onWakeServer: () -> Unit,
     onRefreshLogs: (errorsOnly: Boolean) -> Unit,
     onUpdateHfToken: (String) -> Unit,
+    onSwitchSpaceMode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var urlInput by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
@@ -263,6 +264,74 @@ fun ConnectScreen(
                         Text("Wake Models", color = TextPrimary)
                     }
                 }
+            }
+        }
+
+        // Quality vs. Daily Quota Card (HF Space BF16 <-> INT4 toggle)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = StudioSurface),
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            val isInt4 = ui.spaceMode == "int4"
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Quality vs. Daily Quota", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                Text(
+                    text = if (isInt4) {
+                        "Active: lm-int4 (4-bit LM + FP16 decoder). Uses less ZeroGPU time so you get more songs/day from the 300s/day cap."
+                    } else {
+                        "Active: Full unquantized BF16 LM + BF16 DiT + FP32 decoder. Max quality, slightly fewer songs/day from the 300s/day cap."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!isInt4) {
+                        Button(
+                            onClick = { onSwitchSpaceMode("bf16") },
+                            enabled = !ui.spaceModeSwitching,
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("BF16 · Max Quality", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = { onSwitchSpaceMode("int4") },
+                            enabled = !ui.spaceModeSwitching,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (ui.spaceModeSwitching) "Switching..." else "INT4 · More Songs", maxLines = 1, color = TextPrimary)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onSwitchSpaceMode("bf16") },
+                            enabled = !ui.spaceModeSwitching,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (ui.spaceModeSwitching) "Switching..." else "BF16 · Max Quality", maxLines = 1, color = TextPrimary)
+                        }
+                        Button(
+                            onClick = { onSwitchSpaceMode("int4") },
+                            enabled = !ui.spaceModeSwitching,
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("INT4 · More Songs", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Text(
+                    text = "Updates the Hugging Face Space variables automatically and restarts the Space (~1–2 min). Requires your HF token to be saved below.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
             }
         }
 

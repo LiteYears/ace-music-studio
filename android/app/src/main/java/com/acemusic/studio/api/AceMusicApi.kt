@@ -296,7 +296,8 @@ class AceMusicApi(
             quotaDailyLimitSec = obj.optIntOrNull("quota_daily_limit_sec"),
             quotaRemainingSec = obj.optIntOrNull("quota_remaining_sec"),
             quotaResetAt = obj.optLongOrNull("quota_reset_at"),
-            quotaSource = obj.optString("quota_source", "")
+            quotaSource = obj.optString("quota_source", ""),
+            spaceMode = obj.optString("space_mode", "bf16").ifBlank { "bf16" }
         )
     }
 
@@ -360,6 +361,29 @@ class AceMusicApi(
             updatedAt = resp.optLongOrNull("updated_at")
         )
         return status to resp.optString("message", "Hugging Face token updated.")
+    }
+
+    suspend fun getSpaceMode(): com.acemusic.studio.data.SpaceModeStatus {
+        val obj = JSONObject(getJsonString("/api/admin/space-mode", maxAttempts = 1))
+        return com.acemusic.studio.data.SpaceModeStatus(
+            mode = obj.optString("mode", "bf16").ifBlank { "bf16" },
+            label = obj.optString("label", "Max Quality (BF16 + FP32)"),
+            lmFolder = obj.optString("lm_folder", "lm"),
+            updatedAt = obj.optLongOrNull("updated_at"),
+            hfTokenConfigured = obj.optBoolean("hf_token_configured", true)
+        )
+    }
+
+    suspend fun setSpaceMode(mode: String): Pair<com.acemusic.studio.data.SpaceModeStatus, String> {
+        val resp = postJson("/api/admin/space-mode", JSONObject().put("mode", mode.trim().lowercase()))
+        val status = com.acemusic.studio.data.SpaceModeStatus(
+            mode = resp.optString("mode", mode),
+            label = resp.optString("label", if (mode == "int4") "More Songs/Day (INT4)" else "Max Quality (BF16 + FP32)"),
+            lmFolder = resp.optString("lm_folder", if (mode == "int4") "lm-int4" else "lm"),
+            updatedAt = resp.optLongOrNull("updated_at"),
+            hfTokenConfigured = true
+        )
+        return status to resp.optString("message", "Space precision mode updated.")
     }
 
     // ---- Session Creation & Control ----

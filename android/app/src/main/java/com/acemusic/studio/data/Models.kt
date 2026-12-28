@@ -22,7 +22,16 @@ data class ServerInfo(
     val quotaDailyLimitSec: Int? = null,
     val quotaRemainingSec: Int? = null,
     val quotaResetAt: Long? = null,
-    val quotaSource: String = ""
+    val quotaSource: String = "",
+    val spaceMode: String = "bf16"
+)
+
+data class SpaceModeStatus(
+    val mode: String = "bf16",
+    val label: String = "Max Quality (BF16 + FP32)",
+    val lmFolder: String = "lm",
+    val updatedAt: Long? = null,
+    val hfTokenConfigured: Boolean = true
 )
 
 data class HfTokenStatus(

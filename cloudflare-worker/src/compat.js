@@ -104,6 +104,50 @@ function formatLegacySongDetail(job) {
   };
 }
 
+const SPACE_MODES = {
+  bf16: {
+    mode: "bf16",
+    label: "Max Quality (BF16 + FP32)",
+    lm_folder: "lm",
+    lm_backend: "lm BF16 (nanovllm)",
+    flash_precision: "BF16",
+    audio_backend: "pytorch FP32",
+    variables: {
+      ACEMUSIC_LM: "lm",
+      ACEMUSIC_NANOVLLM_BITS: "16",
+      ACEMUSIC_ENCODER_BITS: "0",
+      ACEMUSIC_DECODER_HALF: "0",
+    },
+  },
+  int4: {
+    mode: "int4",
+    label: "More Songs/Day (INT4)",
+    lm_folder: "lm-int4",
+    lm_backend: "lm-int4 (nanovllm)",
+    flash_precision: "INT4",
+    audio_backend: "pytorch FP16",
+    variables: {
+      ACEMUSIC_LM: "lm-int4",
+      ACEMUSIC_NANOVLLM_BITS: "4",
+      ACEMUSIC_ENCODER_BITS: "4",
+      ACEMUSIC_DECODER_HALF: "1",
+    },
+  },
+};
+
+async function getStoredSpaceMode(env) {
+  try {
+    const row = await env.DB.prepare(`SELECT value, updated_at FROM runtime_config WHERE key = 'space_mode'`).first();
+    const val = typeof row?.value === "string" ? row.value.trim().toLowerCase() : "";
+    if (val === "int4" || val === "bf16") {
+      return { mode: val, updated_at: row?.updated_at ? Number(row.updated_at) : null };
+    }
+  } catch {
+    // Table may not exist on older snapshots
+  }
+  return { mode: "bf16", updated_at: null };
+}
+
 /**
  * Handle legacy Android AceMusicApi.kt endpoints.
  * Returns a Response when matched, or null to let the core /api/jobs router handle it.
@@ -127,6 +171,7 @@ export async function handleCompatRequest(request, url, path, env) {
     path === "/api/library" ||
     path === "/api/library/upload" ||
     path === "/api/admin/hf-token" ||
+    path === "/api/admin/space-mode" ||
     path === "/api/sessions" ||
     path.startsWith("/api/sessions/");
 
@@ -139,8 +184,8 @@ export async function handleCompatRequest(request, url, path, env) {
   if (method === "GET" && path === "/api/identity") {
     return json({
       service: "acemusic",
-      version: "2.2-control-plane",
-      build: "phase2.2-zerogpu-ready",
+      version: "2.3-control-plane",
+      build: "phase2.3-space-mode-toggle",
     });
   }
 
@@ -163,6 +208,8 @@ export async function handleCompatRequest(request, url, path, env) {
       .prepare(`SELECT available, cooldown_until, quota_remaining_sec, quota_reset_at, last_error FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
       .first();
     const now = nowSeconds();
+    const spaceModeInfo = await getStoredSpaceMode(env);
+    const modeSpec = SPACE_MODES[spaceModeInfo.mode];
 
     const dailyLimitSec = 300;
     const resetAt = providerState?.quota_reset_at ? Number(providerState.quota_reset_at) : null;
@@ -184,10 +231,11 @@ export async function handleCompatRequest(request, url, path, env) {
       current: running[0] || null,
       running,
       queued,
-      lm_backend: "lm BF16 (nanovllm)",
-      flash_precision: "BF16",
-      audio_backend: "pytorch FP32",
+      lm_backend: modeSpec.lm_backend,
+      flash_precision: modeSpec.flash_precision,
+      audio_backend: modeSpec.audio_backend,
       audio_device: "cuda (zerogpu-large)",
+      space_mode: modeSpec.mode,
       warmup_seconds: null,
       loop_depth: 2,
       can_initialize: false,
@@ -345,6 +393,103 @@ export async function handleCompatRequest(request, url, path, env) {
       message: spaceSecretUpdated
         ? `HF token verified (@${username || "ok"}) and synced to Cloudflare + Space.`
         : `HF token verified (@${username || "ok"}) and saved on Cloudflare.`,
+    });
+  }
+
+  // GET /api/admin/space-mode -> current precision/quota mode on the HF Space
+  if (method === "GET" && path === "/api/admin/space-mode") {
+    const info = await getStoredSpaceMode(env);
+    const spec = SPACE_MODES[info.mode];
+    let hasToken = Boolean(typeof env.HF_TOKEN === "string" && env.HF_TOKEN.trim());
+    if (!hasToken) {
+      try {
+        const tokRow = await env.DB.prepare(`SELECT value FROM runtime_config WHERE key = 'hf_token'`).first();
+        hasToken = Boolean(tokRow?.value);
+      } catch {
+        hasToken = false;
+      }
+    }
+    return json({
+      mode: spec.mode,
+      label: spec.label,
+      lm_folder: spec.lm_folder,
+      updated_at: info.updated_at,
+      hf_token_configured: hasToken,
+    });
+  }
+
+  // POST /api/admin/space-mode -> switch HF Space vars between bf16 (max quality) and int4 (more songs/day)
+  if (method === "POST" && path === "/api/admin/space-mode") {
+    const parsed = await readBoundedJson(request);
+    if (!parsed.ok) return compatError(parsed.status, parsed.message);
+    const targetMode = typeof parsed.data.mode === "string" ? parsed.data.mode.trim().toLowerCase() : "";
+    const spec = SPACE_MODES[targetMode];
+    if (!spec) {
+      return compatError(400, "Invalid mode. Use 'bf16' (Max Quality) or 'int4' (More Songs/Day).");
+    }
+
+    let hfToken = typeof env.HF_TOKEN === "string" ? env.HF_TOKEN.trim() : "";
+    let username = null;
+    try {
+      const tokRow = await env.DB.prepare(`SELECT value, meta_json FROM runtime_config WHERE key = 'hf_token'`).first();
+      if (tokRow?.value) {
+        hfToken = String(tokRow.value).trim();
+        if (tokRow.meta_json) {
+          const meta = JSON.parse(tokRow.meta_json) || {};
+          username = meta.username || null;
+        }
+      }
+    } catch {
+      // Fallback to env.HF_TOKEN
+    }
+    if (!hfToken) {
+      return compatError(400, "No HF token configured. Add one in Connect -> Hugging Face Token first.");
+    }
+
+    const spaceRepo = typeof env.HF_SPACE_REPO === "string" && env.HF_SPACE_REPO.trim()
+      ? env.HF_SPACE_REPO.trim()
+      : username
+        ? `${username}/ace-music-zerogpu-worker`
+        : "Guesmia/ace-music-zerogpu-worker";
+
+    const updatedVars = [];
+    for (const [key, value] of Object.entries(spec.variables)) {
+      const res = await fetch(`https://huggingface.co/api/spaces/${spaceRepo}/variables`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          "Content-Type": "application/json",
+          "User-Agent": "ace-music-control-plane/2.3",
+        },
+        body: JSON.stringify({ key, value }),
+      });
+      if (!res.ok) {
+        return compatError(502, `Hugging Face rejected variable ${key} (HTTP ${res.status}). Check token write permission.`);
+      }
+      updatedVars.push(key);
+    }
+
+    const now = nowSeconds();
+    await env.DB
+      .prepare(
+        `INSERT INTO runtime_config (key, value, meta_json, updated_at)
+         VALUES ('space_mode', ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           meta_json = excluded.meta_json,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(spec.mode, JSON.stringify({ space_repo: spaceRepo, lm_folder: spec.lm_folder, updated_vars: updatedVars }), now)
+      .run();
+
+    return json({
+      ok: true,
+      mode: spec.mode,
+      label: spec.label,
+      lm_folder: spec.lm_folder,
+      updated_at: now,
+      restarting: true,
+      message: `Switched to ${spec.label}. Space is restarting (~1–2 min).`,
     });
   }
 

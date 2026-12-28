@@ -97,6 +97,8 @@ data class MainUiState(
     val logsErrorsOnly: Boolean = false,
     val hfTokenStatus: HfTokenStatus? = null,
     val hfTokenUpdating: Boolean = false,
+    val spaceMode: String = "bf16",
+    val spaceModeSwitching: Boolean = false,
     val draft: StudioDraft = StudioDraft(),
     val planPreview: PlanPreview? = null,
     val planLoading: Boolean = false,
@@ -180,7 +182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val cachedCount = _ui.value.songs.size
-        logEvent("App started (v2.2.0) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
+        logEvent("App started (v2.3.0) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
         if (settings.serverUrl.isNotBlank()) {
             connectAndSync(showToast = false)
         }
@@ -254,6 +256,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         identity = id,
                         serverInfo = info,
+                        spaceMode = info.spaceMode,
                         health = ConnectionHealth(
                             status = resolvedStatus,
                             latencyMs = rtt,
@@ -453,6 +456,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _ui.update { it.copy(hfTokenUpdating = false) }
                 logEvent("HF token update failed: ${e.message}", isError = true)
                 emitMessage(e.message ?: "Failed to update HF token")
+            }
+        }
+    }
+
+    fun switchSpaceMode(targetMode: String) {
+        val clean = targetMode.trim().lowercase()
+        if (clean != "bf16" && clean != "int4") return
+        if (_ui.value.spaceModeSwitching || _ui.value.spaceMode == clean) return
+        viewModelScope.launch {
+            _ui.update { it.copy(spaceModeSwitching = true) }
+            try {
+                val (status, message) = api.setSpaceMode(clean)
+                _ui.update {
+                    it.copy(
+                        spaceMode = status.mode,
+                        spaceModeSwitching = false
+                    )
+                }
+                logEvent("Space precision switched to ${status.label} (${status.lmFolder})")
+                emitMessage(message)
+                connectAndSync(showToast = false)
+            } catch (e: Exception) {
+                _ui.update { it.copy(spaceModeSwitching = false) }
+                logEvent("Space mode switch failed: ${e.message}", isError = true)
+                emitMessage(e.message ?: "Failed to switch Space precision mode")
             }
         }
     }

@@ -36,10 +36,10 @@ curl -fsS -X POST \
   --data "${PAYLOAD}" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("success"), d; print("D1 schema OK")'
 
 echo "==> 3/3 Uploading Cloudflare Worker (${WORKER_NAME})..."
-python3 - "${SCRIPT_DIR}/cloudflare-worker/src" "${CF_ACCOUNT_ID}" "${WORKER_NAME}" "${CF_API_TOKEN}" <<'PY'
+python3 - "${SCRIPT_DIR}/cloudflare-worker/src" "${CF_ACCOUNT_ID}" "${WORKER_NAME}" "${CF_API_TOKEN}" "${CF_D1_ID}" <<'PY'
 import json, os, sys, urllib.request
 
-src_dir, acct, name, token = sys.argv[1:5]
+src_dir, acct, name, token, d1_id = sys.argv[1:6]
 files = {}
 for root, _, names in os.walk(src_dir):
     for fn in sorted(names):
@@ -49,12 +49,32 @@ for root, _, names in os.walk(src_dir):
             with open(full, "rb") as f:
                 files[rel] = f.read()
 
+bindings = [
+    {"type": "d1", "name": "DB", "id": d1_id},
+    {"type": "queue", "name": "JOBS_QUEUE", "queue_name": os.environ.get("CF_QUEUE_NAME", "ace-music-jobs")},
+    {"type": "plain_text", "name": "ENVIRONMENT", "text": "production"},
+    {"type": "plain_text", "name": "RATE_LIMIT_MAX_PER_HOUR", "text": "20"},
+    {"type": "plain_text", "name": "MAX_ACTIVE_JOBS_PER_CLIENT", "text": "3"},
+    {"type": "plain_text", "name": "DEFAULT_MAX_ATTEMPTS", "text": "3"},
+    {"type": "plain_text", "name": "LEASE_SECONDS", "text": "180"},
+    {"type": "plain_text", "name": "QUEUE_REENQUEUE_AFTER_HOURS", "text": "20"},
+    {"type": "plain_text", "name": "SIGNED_URL_TTL_SECONDS", "text": "900"},
+    {"type": "plain_text", "name": "STORAGE_BACKEND", "text": "hf_dataset"},
+    {"type": "plain_text", "name": "HF_AUDIO_REPO", "text": os.environ.get("HF_AUDIO_REPO", "Guesmia/ace-music-audio-store")},
+    {"type": "plain_text", "name": "HF_SPACE_URL", "text": os.environ.get("HF_SPACE_URL", "https://guesmia-ace-music-zerogpu-worker.hf.space")},
+    {"type": "plain_text", "name": "HF_WORKER_ID", "text": "hf-zerogpu-worker"},
+    {"type": "plain_text", "name": "HF_QUOTA_COOLDOWN_SECONDS", "text": "3600"},
+    {"type": "plain_text", "name": "HF_SPACE_REPO", "text": os.environ.get("SPACE_REPO", "Guesmia/ace-music-zerogpu-worker")},
+]
+
 boundary = "----AceMusicDeployBoundary"
 parts = []
 metadata = {
     "main_module": "index.js",
     "compatibility_date": "2026-12-01",
     "compatibility_flags": ["nodejs_compat"],
+    "keep_bindings": ["secret_text"],
+    "bindings": bindings,
 }
 parts.append(
     f"--{boundary}\r\n"

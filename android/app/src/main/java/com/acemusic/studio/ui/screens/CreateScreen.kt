@@ -121,6 +121,7 @@ fun CreateScreen(
     onDownloadGenerated: (id: String, title: String) -> Unit,
     onShareGenerated: (id: String, title: String) -> Unit,
     onOpenConnect: () -> Unit,
+    onSwitchSpaceMode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val draft = ui.draft
@@ -244,6 +245,27 @@ fun CreateScreen(
                         color = qColor,
                         trackColor = StudioBorder
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isInt4 = ui.spaceMode == "int4"
+                        FilterChip(
+                            selected = !isInt4,
+                            enabled = !ui.spaceModeSwitching,
+                            onClick = { onSwitchSpaceMode("bf16") },
+                            label = { Text("BF16 · Max Quality", maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = isInt4,
+                            enabled = !ui.spaceModeSwitching,
+                            onClick = { onSwitchSpaceMode("int4") },
+                            label = { Text(if (ui.spaceModeSwitching) "Switching..." else "INT4 · More Songs/Day", maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

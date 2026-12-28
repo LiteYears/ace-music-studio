@@ -183,7 +183,8 @@ class MainActivity : ComponentActivity() {
                                 onPlayGenerated = { id, title -> viewModel.playSong(id, title) },
                                 onDownloadGenerated = { id, title -> viewModel.downloadSong(id, title) },
                                 onShareGenerated = viewModel::shareSong,
-                                onOpenConnect = { viewModel.selectTab(3) }
+                                onOpenConnect = { viewModel.selectTab(3) },
+                                onSwitchSpaceMode = viewModel::switchSpaceMode
                             )
 
                             1 -> LibraryScreen(
@@ -242,7 +243,8 @@ class MainActivity : ComponentActivity() {
                                 onTogglePreferOffline = viewModel::setPreferOffline,
                                 onWakeServer = viewModel::wakeServer,
                                 onRefreshLogs = viewModel::refreshLogs,
-                                onUpdateHfToken = viewModel::updateHfToken
+                                onUpdateHfToken = viewModel::updateHfToken,
+                                onSwitchSpaceMode = viewModel::switchSpaceMode
                             )
                         }
                     }
