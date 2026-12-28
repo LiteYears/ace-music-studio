@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
+import tempfile
 import time
 
 # MUST import spaces before torch on Hugging Face ZeroGPU.
@@ -41,7 +43,8 @@ from worker_core import (  # noqa: E402
     UnconfiguredStore,
     ZEROGPU_SIZE,
     estimate_zerogpu_duration,
-    execute_generation_job,
+    finalize_cpu_stage,
+    run_gpu_stage,
     verify_dispatch_token,
 )
 
@@ -137,24 +140,24 @@ def _gpu_decorator(fn):
 
 
 @_gpu_decorator
-def _run_job_on_gpu(job_json: str) -> str:
-    from acemusic.audio_output import committed_pcm, write_audio
+def _run_gpu_stage(job_json: str, out_dir_str: str) -> str:
+    """Runs strictly GPU inference inside @spaces.GPU so ZeroGPU releases immediately after PCM is ready."""
+    from acemusic.audio_output import committed_pcm
     from acemusic.options import validate_options
     from acemusic.session import Session
     from acemusic.timeline import SAMPLE_RATE
     from runner import InProcessPipeline
 
     payload = json.loads(job_json)
-    result = execute_generation_job(
+    result = run_gpu_stage(
         payload,
+        out_dir=Path(out_dir_str),
         models_provider=_get_models,
         pipeline_factory=lambda models, logs: InProcessPipeline(models, logs),
         session_factory=lambda root, opts: Session(root, opts),
-        write_audio_fn=write_audio,
         committed_pcm_fn=committed_pcm,
         sample_rate=SAMPLE_RATE,
         control_plane=_build_control_plane(),
-        artifact_store=_build_artifact_store(),
         validate_options_fn=validate_options,
     )
     return json.dumps(result)
@@ -174,7 +177,34 @@ def run_job(job_json: str, dispatch_token: str) -> str:
                 "quota_exhausted": False,
             }
         )
-    return _run_job_on_gpu(job_json)
+    try:
+        parsed = json.loads(job_json or "{}")
+        prefix = f"ace-job-{str(parsed.get('job_id') or 'tmp')[:8]}-"
+    except Exception:
+        prefix = "ace-job-"
+    out_dir = Path(tempfile.mkdtemp(prefix=prefix))
+    wall_start = time.perf_counter()
+
+    # Phase 1 (GPU): allocate ZeroGPU, generate raw PCM on shared tmpfs, release GPU immediately.
+    try:
+        gpu_result = json.loads(_run_gpu_stage(job_json, str(out_dir)))
+    except BaseException:
+        shutil.rmtree(out_dir, ignore_errors=True)
+        raise
+
+    # Phase 2 (CPU): encode MP3/FLAC/WAV, upload to HF Dataset, notify control plane, clean up.
+    from acemusic.audio_output import committed_pcm, write_audio
+
+    final_result = finalize_cpu_stage(
+        gpu_result,
+        out_dir=out_dir,
+        write_audio_fn=write_audio,
+        committed_pcm_fn=committed_pcm,
+        control_plane=_build_control_plane(),
+        artifact_store=_build_artifact_store(),
+        wall_start=wall_start,
+    )
+    return json.dumps(final_result)
 
 
 def status() -> str:

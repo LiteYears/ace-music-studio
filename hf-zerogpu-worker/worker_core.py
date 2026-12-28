@@ -484,8 +484,14 @@ class ControlPlaneClient:
             if err_code in ("JOB_TERMINAL", "LEASE_MISMATCH"):
                 raise JobCancelledError(f"Job {job_id} is no longer owned or was cancelled ({err_code}).")
 
-    def complete(self, job_id: str, artifact: StoredArtifact) -> dict[str, Any]:
-        payload = {
+    def complete(
+        self,
+        job_id: str,
+        artifact: StoredArtifact,
+        *,
+        gpu_elapsed_sec: float | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "storage_backend": artifact.storage_backend,
             "storage_key": artifact.storage_key,
             "audio_format": artifact.audio_format,
@@ -493,6 +499,8 @@ class ControlPlaneClient:
             "audio_sha256": artifact.audio_sha256,
             "audio_duration_sec": artifact.audio_duration_sec,
         }
+        if gpu_elapsed_sec is not None and gpu_elapsed_sec > 0:
+            payload["gpu_elapsed_sec"] = round(float(gpu_elapsed_sec), 3)
         code, data = self._post(job_id, "complete", payload)
         if code == 409:
             err_code = ((data.get("error") or {}).get("code") if isinstance(data.get("error"), dict) else None)
@@ -525,31 +533,33 @@ def _extract_stage_from_events(events: list[dict[str, Any]]) -> str | None:
     return None
 
 
-def execute_generation_job(
+HEARTBEAT_INTERVAL_SEC = 10.0
+
+
+def run_gpu_stage(
     job_payload: dict[str, Any],
     *,
+    out_dir: Path,
     models_provider: Callable[[], Any],
     pipeline_factory: Callable[[Any, Path], Any],
     session_factory: Callable[[Path, dict[str, Any]], Any],
-    write_audio_fn: Callable[[Any, Path, str], Any],
     committed_pcm_fn: Callable[[Any], Any],
     sample_rate: int = 48000,
     control_plane: Any | None = None,
-    artifact_store: AudioArtifactStore | None = None,
     validate_options_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    heartbeat_interval_sec: float = HEARTBEAT_INTERVAL_SEC,
 ) -> dict[str, Any]:
-    """Execute one ACE Music job inside @spaces.GPU with honest callbacks and cleanup."""
+    """Run ONLY GPU inference inside @spaces.GPU, leaving encoding/upload to CPU."""
     job_id = str(job_payload.get("job_id") or "").strip()
     if not job_id:
         raise InvalidJobError("job_id is required.")
 
-    store = artifact_store or UnconfiguredStore()
-    out_dir = Path(tempfile.mkdtemp(prefix=f"ace-job-{job_id[:8]}-"))
+    out_dir.mkdir(parents=True, exist_ok=True)
     stop_heartbeat = threading.Event()
     cancelled = threading.Event()
     state_lock = threading.Lock()
     current_stage = {"status": "INITIALIZING", "stage": "loading_models"}
-    wall_start = time.perf_counter()
+    gpu_start = time.perf_counter()
 
     def send_hb(status: str, stage: str | None, percent: float | None = None) -> None:
         if control_plane is None:
@@ -560,8 +570,8 @@ def execute_generation_job(
         control_plane.heartbeat(job_id, status, stage=stage, percent=percent)
 
     def _hb_loop() -> None:
-        # Refresh lease periodically while long generation runs (never fabricate %).
-        while not stop_heartbeat.wait(timeout=30.0):
+        # Poll faster (10s default) so user cancels stop burning ZeroGPU quota quickly.
+        while not stop_heartbeat.wait(timeout=heartbeat_interval_sec):
             if control_plane is None:
                 continue
             with state_lock:
@@ -611,32 +621,24 @@ def execute_generation_job(
         if pcm is None or len(pcm) == 0:
             raise RuntimeError("Decoder produced empty audio PCM buffer.")
         audio_duration_sec = round(float(len(pcm)) / float(sample_rate), 3)
+        gpu_elapsed_sec = round(time.perf_counter() - gpu_start, 3)
 
-        send_hb("UPLOADING", "encode_audio", None)
-        out_path = out_dir / f"{job_id}.{output_format}"
-        write_audio_fn(pcm, out_path, output_format)
-        if not out_path.is_file() or out_path.stat().st_size <= 0:
-            raise RuntimeError(f"Audio encoder produced empty or missing {output_format} file.")
-
-        artifact = store.store(job_id, out_path, output_format, audio_duration_sec)
-        if control_plane is not None:
-            control_plane.complete(job_id, artifact)
-
-        return {
+        out_payload: dict[str, Any] = {
             "ok": True,
             "job_id": job_id,
-            "status": "COMPLETED",
-            "storage_backend": artifact.storage_backend,
-            "storage_key": artifact.storage_key,
-            "audio_format": artifact.audio_format,
-            "audio_bytes": artifact.audio_bytes,
-            "audio_sha256": artifact.audio_sha256,
-            "audio_duration_sec": artifact.audio_duration_sec,
-            "elapsed_sec": round(time.perf_counter() - wall_start, 3),
+            "status": "GPU_DONE",
+            "output_format": output_format,
+            "audio_duration_sec": audio_duration_sec,
+            "gpu_elapsed_sec": gpu_elapsed_sec,
             "last_stage": stage,
             "gpu_size": ZEROGPU_SIZE,
             "lm_folder": MODEL_LM_FOLDER,
         }
+        if isinstance(session.pcm, (str, Path)):
+            out_payload["pcm_path"] = str(session.pcm)
+        else:
+            out_payload["_pcm_obj"] = pcm
+        return out_payload
     except JobCancelledError as exc:
         return {
             "ok": False,
@@ -646,6 +648,7 @@ def execute_generation_job(
             "error_message": str(exc),
             "retryable": False,
             "quota_exhausted": False,
+            "gpu_elapsed_sec": round(time.perf_counter() - gpu_start, 3),
         }
     except BaseException as exc:
         info = classify_error(exc)
@@ -659,7 +662,8 @@ def execute_generation_job(
             "job_id": job_id,
             "status": "FAILED",
             **info,
-            "elapsed_sec": round(time.perf_counter() - wall_start, 3),
+            "gpu_elapsed_sec": round(time.perf_counter() - gpu_start, 3),
+            "elapsed_sec": round(time.perf_counter() - gpu_start, 3),
         }
     finally:
         stop_heartbeat.set()
@@ -668,4 +672,142 @@ def execute_generation_job(
                 pipe.close()
             except Exception:
                 pass
+
+
+def finalize_cpu_stage(
+    gpu_result: dict[str, Any],
+    *,
+    out_dir: Path,
+    write_audio_fn: Callable[[Any, Path, str], Any],
+    committed_pcm_fn: Callable[[Any], Any],
+    control_plane: Any | None = None,
+    artifact_store: AudioArtifactStore | None = None,
+    wall_start: float | None = None,
+) -> dict[str, Any]:
+    """Encode audio, upload to HF Dataset, report completion, and clean up temp dir on CPU."""
+    job_id = str(gpu_result.get("job_id") or "")
+    store = artifact_store or UnconfiguredStore()
+    start_ts = wall_start if wall_start is not None else time.perf_counter()
+    gpu_elapsed_sec = gpu_result.get("gpu_elapsed_sec")
+    try:
+        if not gpu_result.get("ok"):
+            return gpu_result
+
+        output_format = str(gpu_result.get("output_format") or "mp3")
+        audio_duration_sec = float(gpu_result.get("audio_duration_sec") or 0.0)
+        stage = gpu_result.get("last_stage")
+
+        if control_plane is not None:
+            control_plane.heartbeat(job_id, "UPLOADING", stage="encode_audio", percent=None)
+
+        if "_pcm_obj" in gpu_result:
+            pcm = gpu_result["_pcm_obj"]
+        else:
+            pcm_path = Path(str(gpu_result["pcm_path"]))
+            pcm = committed_pcm_fn(pcm_path)
+        if pcm is None or len(pcm) == 0:
+            raise RuntimeError("Decoder produced empty audio PCM buffer.")
+
+        out_path = out_dir / f"{job_id}.{output_format}"
+        write_audio_fn(pcm, out_path, output_format)
+        if not out_path.is_file() or out_path.stat().st_size <= 0:
+            raise RuntimeError(f"Audio encoder produced empty or missing {output_format} file.")
+
+        artifact = store.store(job_id, out_path, output_format, audio_duration_sec)
+        if control_plane is not None:
+            try:
+                control_plane.complete(job_id, artifact, gpu_elapsed_sec=gpu_elapsed_sec)
+            except TypeError:
+                control_plane.complete(job_id, artifact)
+
+        total_elapsed = round(
+            (time.perf_counter() - start_ts) if wall_start is not None else (float(gpu_elapsed_sec or 0.0) + (time.perf_counter() - start_ts)),
+            3,
+        )
+        return {
+            "ok": True,
+            "job_id": job_id,
+            "status": "COMPLETED",
+            "storage_backend": artifact.storage_backend,
+            "storage_key": artifact.storage_key,
+            "audio_format": artifact.audio_format,
+            "audio_bytes": artifact.audio_bytes,
+            "audio_sha256": artifact.audio_sha256,
+            "audio_duration_sec": artifact.audio_duration_sec,
+            "gpu_elapsed_sec": gpu_elapsed_sec,
+            "elapsed_sec": total_elapsed,
+            "last_stage": stage,
+            "gpu_size": ZEROGPU_SIZE,
+            "lm_folder": MODEL_LM_FOLDER,
+        }
+    except JobCancelledError as exc:
+        return {
+            "ok": False,
+            "job_id": job_id,
+            "status": "CANCELLED",
+            "error_code": "JOB_CANCELLED",
+            "error_message": str(exc),
+            "retryable": False,
+            "quota_exhausted": False,
+            "gpu_elapsed_sec": gpu_elapsed_sec,
+        }
+    except BaseException as exc:
+        info = classify_error(exc)
+        if control_plane is not None:
+            try:
+                control_plane.fail(job_id, info["error_code"], info["error_message"], info["retryable"])
+            except Exception:
+                pass
+        return {
+            "ok": False,
+            "job_id": job_id,
+            "status": "FAILED",
+            **info,
+            "gpu_elapsed_sec": gpu_elapsed_sec,
+            "elapsed_sec": round(time.perf_counter() - start_ts, 3),
+        }
+    finally:
         shutil.rmtree(out_dir, ignore_errors=True)
+
+
+def execute_generation_job(
+    job_payload: dict[str, Any],
+    *,
+    models_provider: Callable[[], Any],
+    pipeline_factory: Callable[[Any, Path], Any],
+    session_factory: Callable[[Path, dict[str, Any]], Any],
+    write_audio_fn: Callable[[Any, Path, str], Any],
+    committed_pcm_fn: Callable[[Any], Any],
+    sample_rate: int = 48000,
+    control_plane: Any | None = None,
+    artifact_store: AudioArtifactStore | None = None,
+    validate_options_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+    heartbeat_interval_sec: float = HEARTBEAT_INTERVAL_SEC,
+) -> dict[str, Any]:
+    """Execute one ACE Music job end-to-end (convenience wrapper over GPU + CPU stages)."""
+    job_id = str(job_payload.get("job_id") or "").strip()
+    if not job_id:
+        raise InvalidJobError("job_id is required.")
+    out_dir = Path(tempfile.mkdtemp(prefix=f"ace-job-{job_id[:8]}-"))
+    wall_start = time.perf_counter()
+    gpu_result = run_gpu_stage(
+        job_payload,
+        out_dir=out_dir,
+        models_provider=models_provider,
+        pipeline_factory=pipeline_factory,
+        session_factory=session_factory,
+        committed_pcm_fn=committed_pcm_fn,
+        sample_rate=sample_rate,
+        control_plane=control_plane,
+        validate_options_fn=validate_options_fn,
+        heartbeat_interval_sec=heartbeat_interval_sec,
+    )
+    return finalize_cpu_stage(
+        gpu_result,
+        out_dir=out_dir,
+        write_audio_fn=write_audio_fn,
+        committed_pcm_fn=committed_pcm_fn,
+        control_plane=control_plane,
+        artifact_store=artifact_store,
+        wall_start=wall_start,
+    )
