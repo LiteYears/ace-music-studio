@@ -15,7 +15,9 @@ import com.acemusic.studio.data.DownloadTaskState
 import com.acemusic.studio.data.ExamplePrompt
 import com.acemusic.studio.data.ExportFormat
 import com.acemusic.studio.data.GenerationState
+import com.acemusic.studio.data.HfTokenStatus
 import com.acemusic.studio.data.LibraryMeta
+import com.acemusic.studio.data.LocalLibraryDb
 import com.acemusic.studio.data.PlanPreview
 import com.acemusic.studio.data.RetakeRequest
 import com.acemusic.studio.data.SamplingConfig
@@ -30,6 +32,7 @@ import com.acemusic.studio.player.AudioDownloader
 import com.acemusic.studio.player.AudioPlayerManager
 import com.acemusic.studio.player.PlayerState
 import com.acemusic.studio.player.QueueTrack
+import com.acemusic.studio.worker.JobMonitorWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,6 +95,8 @@ data class MainUiState(
     val serverLogs: List<ServerLogLine> = emptyList(),
     val logsLoading: Boolean = false,
     val logsErrorsOnly: Boolean = false,
+    val hfTokenStatus: HfTokenStatus? = null,
+    val hfTokenUpdating: Boolean = false,
     val draft: StudioDraft = StudioDraft(),
     val planPreview: PlanPreview? = null,
     val planLoading: Boolean = false,
@@ -121,6 +126,7 @@ data class MainUiState(
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settings = SettingsStore(application)
+    private val localDb = LocalLibraryDb(application)
 
     val api = AceMusicApi(
         baseUrlProvider = { settings.serverUrl },
@@ -144,7 +150,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             preferOfflinePlayback = settings.preferOfflinePlayback,
             streamingEnabled = settings.streamingEnabled,
             draft = StudioDraft(streaming = settings.streamingEnabled),
-            downloadedMap = settings.getDownloadedMap()
+            downloadedMap = settings.getDownloadedMap(),
+            songs = runCatching { localDb.getSongs() }.getOrDefault(emptyList())
         )
     )
     val ui: StateFlow<MainUiState> = _ui.asStateFlow()
@@ -157,8 +164,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var planPollJob: Job? = null
     private var downloadJob: Job? = null
     private var lastAutoDownloadedId: String? = null
+    private val appLogBuffer = ArrayDeque<ServerLogLine>()
+    private val logTimeFmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+
+    private fun logEvent(message: String, isError: Boolean = false) {
+        val ts = synchronized(logTimeFmt) { logTimeFmt.format(java.util.Date()) }
+        val entry = ServerLogLine(text = "[$ts APP] $message", isError = isError)
+        synchronized(appLogBuffer) {
+            appLogBuffer.addLast(entry)
+            while (appLogBuffer.size > 80) {
+                appLogBuffer.removeFirst()
+            }
+        }
+    }
 
     init {
+        val cachedCount = _ui.value.songs.size
+        logEvent("App started (v2.2.0) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
         if (settings.serverUrl.isNotBlank()) {
             connectAndSync(showToast = false)
         }
@@ -166,6 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun emitMessage(text: String) {
+        logEvent("UI: $text", isError = text.contains("fail", true) || text.contains("error", true) || text.contains("exceed", true))
         _messages.tryEmit(text)
     }
 
@@ -240,6 +263,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 }
+                val quotaNote = info.quotaRemainingSec?.let { " · quota=${it}/${info.quotaDailyLimitSec ?: 300}s" }.orEmpty()
+                logEvent("Connected: status=$resolvedStatus rtt=${rtt}ms lm=${info.lmBackend}$quotaNote")
                 if (showToast) {
                     val label = when (resolvedStatus) {
                         "ready" -> "Ready (${rtt}ms)"
@@ -258,13 +283,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 launch { refreshLibrary(reset = true) }
                 launch { loadExamples() }
                 launch { loadSavedPrompts() }
+                launch { loadHfTokenStatus() }
 
-                // Auto-attach to an active running job if we're idle locally
-                val activeId = info.current ?: info.running.firstOrNull()
+                // Auto-attach to an active running or queued job if we're idle locally
+                val activeId = info.current ?: info.running.firstOrNull() ?: info.queued.firstOrNull()
                 if (activeId != null && !_ui.value.generation.isActive && _ui.value.generation.sessionId != activeId) {
                     attachToSession(activeId)
                 }
             } catch (e: Exception) {
+                logEvent("Connect failed: ${e.message ?: "Unable to connect"}", isError = true)
                 _ui.update {
                     it.copy(
                         health = it.health.copy(
@@ -309,8 +336,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         )
                     }
-                    // Auto-attach if server started generating externally
-                    val activeId = info.current ?: info.running.firstOrNull()
+                    // Auto-attach if server started generating or has a queued job
+                    val activeId = info.current ?: info.running.firstOrNull() ?: info.queued.firstOrNull()
                     if (activeId != null && !_ui.value.generation.isActive && _ui.value.generation.sessionId != activeId) {
                         attachToSession(activeId)
                     }
@@ -377,16 +404,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshLogs(errorsOnly: Boolean = _ui.value.logsErrorsOnly) {
         viewModelScope.launch {
             _ui.update { it.copy(logsLoading = true, logsErrorsOnly = errorsOnly) }
-            try {
-                val lines = api.fetchLogs(errorsOnly)
-                _ui.update { it.copy(serverLogs = lines, logsLoading = false) }
+            val localLines = synchronized(appLogBuffer) {
+                appLogBuffer.filter { !errorsOnly || it.isError }
+            }
+            val remoteLines = try {
+                api.fetchLogs(errorsOnly)
             } catch (e: Exception) {
-                _ui.update {
-                    it.copy(
-                        serverLogs = listOf(ServerLogLine("Logs unavailable: ${e.message}", true)),
-                        logsLoading = false
-                    )
+                logEvent("Fetch server logs failed: ${e.message}", isError = true)
+                listOf(ServerLogLine("[SERVER] Logs unavailable: ${e.message}", true))
+            }
+            val combined = buildList {
+                if (localLines.isNotEmpty()) {
+                    add(ServerLogLine("── App Lifecycle Logs (${localLines.size}) ──", false))
+                    addAll(localLines)
                 }
+                if (remoteLines.isNotEmpty()) {
+                    add(ServerLogLine("── Server & ZeroGPU Logs (${remoteLines.size}) ──", false))
+                    addAll(remoteLines)
+                }
+            }
+            _ui.update { it.copy(serverLogs = combined, logsLoading = false) }
+        }
+    }
+
+    private suspend fun loadHfTokenStatus() {
+        try {
+            val status = api.getHfTokenStatus()
+            _ui.update { it.copy(hfTokenStatus = status) }
+        } catch (_: Exception) {
+            // Legacy Kaggle/self-host servers don't expose /api/admin/hf-token
+        }
+    }
+
+    fun updateHfToken(newToken: String) {
+        val trimmed = newToken.trim()
+        if (!trimmed.startsWith("hf_") || trimmed.length < 20) {
+            emitMessage("Enter a valid Hugging Face token starting with hf_")
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(hfTokenUpdating = true) }
+            try {
+                val (status, message) = api.updateHfToken(trimmed)
+                _ui.update { it.copy(hfTokenStatus = status, hfTokenUpdating = false) }
+                logEvent("HF token updated: @${status.username ?: "ok"} (source=${status.source})")
+                emitMessage(message)
+            } catch (e: Exception) {
+                _ui.update { it.copy(hfTokenUpdating = false) }
+                logEvent("HF token update failed: ${e.message}", isError = true)
+                emitMessage(e.message ?: "Failed to update HF token")
             }
         }
     }
@@ -431,7 +497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 musicPenalty = ""
             )
         }
-        emitMessage("Reset to recommended CPU/low-RAM recipe (AB3 · 15 steps)")
+        emitMessage("Reset to recommended ZeroGPU recipe (AB3 · 15 steps)")
     }
 
     fun clearCoverScore() {
@@ -693,6 +759,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 startPolling(created.primaryId)
+                JobMonitorWorker.enqueue(getApplication(), created.primaryId, d.caption.trim().take(56).ifBlank { "ACE Track" })
                 val extra = if (created.batchIds.size > 1) " (batch of ${created.batchIds.size})" else ""
                 emitMessage("Generation started$extra")
             } catch (e: Exception) {
@@ -706,6 +773,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val created = api.retakeSession(sourceId, request)
                 lastAutoDownloadedId = null
+                val title = "$modeLabel · $sourceTitle".take(56)
                 _ui.update {
                     it.copy(
                         selectedTab = 0,
@@ -713,13 +781,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         generation = GenerationState(
                             sessionId = created.primaryId,
                             batchIds = listOf(created.primaryId),
-                            title = "$modeLabel · $sourceTitle".take(56),
+                            title = title,
                             status = created.status,
                             resolvedSeed = created.resolvedSeed
                         )
                     )
                 }
                 startPolling(created.primaryId)
+                JobMonitorWorker.enqueue(getApplication(), created.primaryId, title)
                 emitMessage("$modeLabel started")
             } catch (e: Exception) {
                 emitMessage(e.message ?: "$modeLabel failed")
@@ -752,6 +821,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             startPolling(sessionId)
+            JobMonitorWorker.enqueue(getApplication(), sessionId, title)
         }
     }
 
@@ -827,6 +897,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     if (page.status in TERMINAL_STATUSES) {
+                        JobMonitorWorker.cancel(getApplication(), sessionId)
                         val gen = _ui.value.generation
                         refreshLibrary(reset = true)
                         when (page.status) {
@@ -890,6 +961,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             result.onSuccess { file ->
                 settings.recordDownloadedFile(sessionId, file.absolutePath)
+                runCatching { localDb.setLocalPath(sessionId, file.absolutePath) }
                 _ui.update {
                     it.copy(
                         downloadedMap = settings.getDownloadedMap(),
@@ -947,6 +1019,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopGeneration() {
         val id = _ui.value.generation.sessionId ?: return
+        JobMonitorWorker.cancel(getApplication(), id)
         viewModelScope.launch {
             try {
                 api.stopSession(id)
@@ -1001,6 +1074,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             result.onSuccess { file ->
                 settings.recordDownloadedFile(songId, file.absolutePath)
+                runCatching { localDb.setLocalPath(songId, file.absolutePath) }
                 _ui.update { it.copy(downloadedMap = settings.getDownloadedMap()) }
                 emitMessage("Downloaded ${file.name}")
                 if (shareAfter) {
@@ -1063,8 +1137,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     workspace = _ui.value.selectedWorkspace,
                     playlist = _ui.value.selectedPlaylist
                 )
+                val merged = if (reset) page.sessions else (_ui.value.songs + page.sessions).distinctBy { it.id }
+                withContext(Dispatchers.IO) {
+                    runCatching { localDb.upsertSongs(merged) }
+                }
                 _ui.update { state ->
-                    val merged = if (reset) page.sessions else (state.songs + page.sessions).distinctBy { it.id }
                     state.copy(
                         songs = merged,
                         libraryHasMore = page.more,
@@ -1074,10 +1151,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             } catch (e: Exception) {
+                val cached = withContext(Dispatchers.IO) {
+                    runCatching {
+                        localDb.getSongs(_ui.value.libraryQuery, _ui.value.selectedWorkspace)
+                    }.getOrDefault(emptyList())
+                }
                 _ui.update {
                     it.copy(
+                        songs = if (it.songs.isEmpty()) cached else it.songs,
                         libraryLoading = false,
-                        libraryError = e.message ?: "Failed to load library"
+                        libraryError = if (cached.isNotEmpty() || it.songs.isNotEmpty()) {
+                            "Offline — showing saved library"
+                        } else {
+                            e.message ?: "Failed to load library"
+                        }
                     )
                 }
             }
@@ -1286,6 +1373,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 api.updateSong(sessionId = songId, title = title, comment = comment, workspace = workspace)
+                if (title != null) runCatching { localDb.updateTitle(songId, title) }
                 _ui.update { state ->
                     state.copy(
                         selectedSongDetail = state.selectedSongDetail?.takeIf { it.id == songId }?.copy(
@@ -1317,6 +1405,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val next = if (current == targetRating) 0 else targetRating
             try {
                 api.setRating(songId, next)
+                runCatching { localDb.updateRating(songId, next) }
                 _ui.update { state ->
                     state.copy(
                         songs = state.songs.map { if (it.id == songId) it.copy(rating = next) else it },
@@ -1334,6 +1423,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 api.deleteSong(songId)
                 settings.removeDownloadedFile(songId)
+                runCatching { localDb.deleteSong(songId) }
+                JobMonitorWorker.cancel(getApplication(), songId)
                 _ui.update { state ->
                     state.copy(
                         songs = state.songs.filterNot { it.id == songId },

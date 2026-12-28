@@ -2,6 +2,7 @@ package com.acemusic.studio.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.acemusic.studio.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -11,7 +12,7 @@ class SettingsStore(context: Context) {
         context.getSharedPreferences("ace_music_prefs", Context.MODE_PRIVATE)
 
     var serverUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, "http://127.0.0.1:23765") ?: "http://127.0.0.1:23765"
+        get() = prefs.getString(KEY_SERVER_URL, DEFAULT_CLOUD_URL) ?: DEFAULT_CLOUD_URL
         set(value) {
             val normalized = normalizeUrl(value)
             prefs.edit().putString(KEY_SERVER_URL, normalized).apply()
@@ -44,7 +45,11 @@ class SettingsStore(context: Context) {
     }
 
     var apiToken: String
-        get() = prefs.getString(KEY_API_TOKEN, "") ?: ""
+        get() {
+            val saved = prefs.getString(KEY_API_TOKEN, "")?.trim().orEmpty()
+            if (saved.isNotEmpty()) return saved
+            return if (serverUrl == DEFAULT_CLOUD_URL) BuildConfig.DEFAULT_API_TOKEN else ""
+        }
         set(value) {
             prefs.edit().putString(KEY_API_TOKEN, value.trim()).apply()
         }
@@ -115,6 +120,7 @@ class SettingsStore(context: Context) {
     }
 
     companion object {
+        const val DEFAULT_CLOUD_URL = "https://ace-music-control-plane.acemusic-guesmia.workers.dev"
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_RECENT_URLS = "recent_urls"
         private const val KEY_API_TOKEN = "api_token"

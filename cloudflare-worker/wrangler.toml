@@ -1,0 +1,53 @@
+# ACE Music Studio — Cloudflare Control Plane (Free Tier, NO R2, NO payment card)
+name = "ace-music-control-plane"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ENVIRONMENT = "production"
+RATE_LIMIT_MAX_PER_HOUR = "20"
+MAX_ACTIVE_JOBS_PER_CLIENT = "3"
+DEFAULT_MAX_ATTEMPTS = "3"
+LEASE_SECONDS = "180"
+QUEUE_REENQUEUE_AFTER_HOURS = "20"
+SIGNED_URL_TTL_SECONDS = "900"
+STORAGE_BACKEND = "hf_dataset"
+HF_AUDIO_REPO = "Guesmia/ace-music-audio-store"
+HF_SPACE_URL = "https://guesmia-ace-music-zerogpu-worker.hf.space"
+HF_WORKER_ID = "hf-zerogpu-worker"
+HF_QUOTA_COOLDOWN_SECONDS = "3600"
+
+# Authoritative job state & metadata (Workers Free: 10 DBs, 5 GB total, 500 MB/DB, 5M reads/day, 100k writes/day)
+[[d1_databases]]
+binding = "DB"
+database_name = "ace-music-db"
+database_id = "73a78d16-3cad-4579-bc25-7251e87154ea"
+migrations_dir = "migrations"
+
+# Asynchronous dispatch queue (Workers Free: 10k ops/day, 24h non-configurable retention!)
+# D1 remains authoritative; Cron Trigger re-enqueues jobs held longer than 20h.
+[[queues.producers]]
+binding = "JOBS_QUEUE"
+queue = "ace-music-jobs"
+
+[[queues.consumers]]
+queue = "ace-music-jobs"
+max_batch_size = 5
+max_batch_timeout = 5
+max_retries = 3
+dead_letter_queue = "ace-music-jobs-dlq"
+
+# Reconciliation & stale-job recovery (every 5 minutes; Workers Free: 10ms CPU/invocation)
+[triggers]
+crons = ["*/5 * * * *"]
+
+# NO R2 binding (R2 requires payment method on file even for free tier).
+# Audio is stored permanently in the private HF Dataset Guesmia/ace-music-audio-store
+# and streamed through this Worker with Range support (HF_TOKEN stays server-side).
+#
+# Secrets configured via Cloudflare API / `wrangler secret put` (NEVER commit values):
+#   CLIENT_TOKENS_JSON       -> JSON map of {"client_id": "secret_bearer_token"}
+#   WORKER_TOKEN             -> Shared secret for /internal/workers/* callbacks
+#   SIGNING_SECRET           -> HMAC-SHA256 key for short-lived signed /audio URLs
+#   HF_WORKER_DISPATCH_TOKEN -> Shared secret sent to HF Space run_job endpoint
+#   HF_TOKEN                 -> HF token (server-side only, private Space + Dataset audio)

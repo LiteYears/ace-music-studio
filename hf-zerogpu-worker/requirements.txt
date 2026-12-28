@@ -1,0 +1,15 @@
+torch==2.13.0
+transformers==5.20.2
+safetensors==0.8.0
+flash-linear-attention==0.6.0
+compressed-tensors==0.17.0
+psutil>=7.2
+numpy>=2.3
+scipy>=1.18
+pyyaml>=6.0
+soundfile>=0.13
+tinytag>=2.3
+loguru>=0.7
+py3langid>=0.3,<0.4
+huggingface_hub
+spaces

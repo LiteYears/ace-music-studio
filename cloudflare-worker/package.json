@@ -1,0 +1,13 @@
+{
+  "name": "ace-music-control-plane",
+  "version": "0.1.0-phase2.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check src/index.js src/handlers.js src/lifecycle.js src/auth.js src/validation.js src/storage.js src/compat.js src/providers/hf_zerogpu.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

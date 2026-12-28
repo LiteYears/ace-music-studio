@@ -292,7 +292,11 @@ class AceMusicApi(
             audioDevice = obj.optString("audio_device", ""),
             warmupSeconds = obj.optDoubleOrNull("warmup_seconds"),
             loopDepth = obj.optIntOrNull("loop_depth"),
-            canInitialize = obj.optBoolean("can_initialize", false)
+            canInitialize = obj.optBoolean("can_initialize", false),
+            quotaDailyLimitSec = obj.optIntOrNull("quota_daily_limit_sec"),
+            quotaRemainingSec = obj.optIntOrNull("quota_remaining_sec"),
+            quotaResetAt = obj.optLongOrNull("quota_reset_at"),
+            quotaSource = obj.optString("quota_source", "")
         )
     }
 
@@ -335,6 +339,27 @@ class AceMusicApi(
 
     suspend fun wakeModel() {
         postJson("/api/model/wake")
+    }
+
+    suspend fun getHfTokenStatus(): com.acemusic.studio.data.HfTokenStatus {
+        val obj = JSONObject(getJsonString("/api/admin/hf-token", maxAttempts = 1))
+        return com.acemusic.studio.data.HfTokenStatus(
+            configured = obj.optBoolean("configured", false),
+            source = obj.optString("source", "none"),
+            username = obj.optString("username").takeIf { it.isNotBlank() && it != "null" },
+            updatedAt = obj.optLongOrNull("updated_at")
+        )
+    }
+
+    suspend fun updateHfToken(token: String): Pair<com.acemusic.studio.data.HfTokenStatus, String> {
+        val resp = postJson("/api/admin/hf-token", JSONObject().put("token", token.trim()))
+        val status = com.acemusic.studio.data.HfTokenStatus(
+            configured = resp.optBoolean("configured", true),
+            source = resp.optString("source", "app"),
+            username = resp.optString("username").takeIf { it.isNotBlank() && it != "null" },
+            updatedAt = resp.optLongOrNull("updated_at")
+        )
+        return status to resp.optString("message", "Hugging Face token updated.")
     }
 
     // ---- Session Creation & Control ----

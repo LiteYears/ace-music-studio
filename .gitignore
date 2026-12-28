@@ -1,9 +1,11 @@
 # Gradle & Android build artifacts
 android/.gradle/
+android/.kotlin/
 android/.idea/
 android/local.properties
 android/build/
 android/app/build/
+*.apk
 *.iml
 *.keystore
 *.jks
@@ -11,6 +13,7 @@ android/app/build/
 # Secrets / credentials (NEVER commit)
 kaggle.json
 .env
+.env.*
 *.pem
 *.key
 

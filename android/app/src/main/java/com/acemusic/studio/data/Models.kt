@@ -18,7 +18,18 @@ data class ServerInfo(
     val audioDevice: String = "",
     val warmupSeconds: Double? = null,
     val loopDepth: Int? = null,
-    val canInitialize: Boolean = false
+    val canInitialize: Boolean = false,
+    val quotaDailyLimitSec: Int? = null,
+    val quotaRemainingSec: Int? = null,
+    val quotaResetAt: Long? = null,
+    val quotaSource: String = ""
+)
+
+data class HfTokenStatus(
+    val configured: Boolean = false,
+    val source: String = "none",
+    val username: String? = null,
+    val updatedAt: Long? = null
 )
 
 data class ServerLogLine(

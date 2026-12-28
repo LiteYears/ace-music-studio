@@ -1,11 +1,15 @@
 package com.acemusic.studio
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,7 +87,20 @@ class MainActivity : ComponentActivity() {
                     if (uri != null) viewModel.uploadAudio(uri)
                 }
 
+                val notifPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { _ -> }
+
                 LaunchedEffect(Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted = ContextCompat.checkSelfPermission(
+                            this@MainActivity,
+                            Manifest.permission.POST_NOTIFICATIONS
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
                     viewModel.messages.collect { msg ->
                         snackbarHostState.showSnackbar(msg)
                     }
@@ -224,7 +241,8 @@ class MainActivity : ComponentActivity() {
                                 onToggleAutoPlay = viewModel::setAutoPlay,
                                 onTogglePreferOffline = viewModel::setPreferOffline,
                                 onWakeServer = viewModel::wakeServer,
-                                onRefreshLogs = viewModel::refreshLogs
+                                onRefreshLogs = viewModel::refreshLogs,
+                                onUpdateHfToken = viewModel::updateHfToken
                             )
                         }
                     }

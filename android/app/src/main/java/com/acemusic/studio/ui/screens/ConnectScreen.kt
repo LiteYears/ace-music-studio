@@ -80,11 +80,14 @@ fun ConnectScreen(
     onTogglePreferOffline: (Boolean) -> Unit,
     onWakeServer: () -> Unit,
     onRefreshLogs: (errorsOnly: Boolean) -> Unit,
+    onUpdateHfToken: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var urlInput by remember(ui.serverUrl) { mutableStateOf(ui.serverUrl) }
     var tokenInput by remember(ui.apiToken) { mutableStateOf(ui.apiToken) }
     var showToken by remember { mutableStateOf(false) }
+    var hfTokenInput by remember { mutableStateOf("") }
+    var showHfToken by remember { mutableStateOf(false) }
     var showLogs by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
 
@@ -200,6 +203,57 @@ fun ConnectScreen(
                         info.loopDepth?.let { InfoPill("Depth: $it") }
                         if (info.queued.isNotEmpty()) InfoPill("Queued: ${info.queued.size}")
                     }
+                    if (info.quotaDailyLimitSec != null && info.quotaRemainingSec != null) {
+                        val rem = info.quotaRemainingSec
+                        val limit = info.quotaDailyLimitSec.coerceAtLeast(1)
+                        val frac = (rem.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
+                        val qColor = when {
+                            frac <= 0.2f -> AccentRose
+                            frac <= 0.5f -> AccentAmber
+                            else -> AccentEmerald
+                        }
+                        val resetText = info.quotaResetAt?.let { resetSec ->
+                            val diff = (resetSec - (System.currentTimeMillis() / 1000L)).coerceAtLeast(0L)
+                            if (diff > 0L) {
+                                val h = diff / 3600L
+                                val m = (diff % 3600L) / 60L
+                                " · resets in ${h}h ${m}m"
+                            } else ""
+                        }.orEmpty()
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            color = StudioSurfaceHigh,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Daily ZeroGPU Quota",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${rem}s / ${limit}s left$resetText",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = qColor,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { frac },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                    color = qColor,
+                                    trackColor = StudioBorder
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (ui.health.status == "cold" || ui.serverInfo?.canInitialize == true) {
@@ -219,11 +273,11 @@ fun ConnectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Server Tunnel URL", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                Text("Server API URL", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 OutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
-                    placeholder = { Text("https://xxxx.trycloudflare.com", color = TextSecondary) },
+                    placeholder = { Text("https://ace-music-control-plane.acemusic-guesmia.workers.dev", color = TextSecondary) },
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = {
@@ -268,16 +322,23 @@ fun ConnectScreen(
                 OutlinedTextField(
                     value = tokenInput,
                     onValueChange = { tokenInput = it },
-                    label = { Text("Bearer Token (optional)") },
+                    label = { Text("Bearer Token (required for cloud)") },
                     singleLine = true,
                     visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        IconButton(onClick = { showToken = !showToken }) {
-                            Icon(
-                                if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = "Toggle token visibility",
-                                tint = TextSecondary
-                            )
+                        Row {
+                            IconButton(onClick = {
+                                clipboard.getText()?.text?.let { tokenInput = it.trim() }
+                            }) {
+                                Icon(Icons.Filled.ContentPaste, contentDescription = "Paste token", tint = AccentViolet)
+                            }
+                            IconButton(onClick = { showToken = !showToken }) {
+                                Icon(
+                                    if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = "Toggle token visibility",
+                                    tint = TextSecondary
+                                )
+                            }
                         }
                     },
                     shape = RoundedCornerShape(12.dp),
@@ -356,6 +417,88 @@ fun ConnectScreen(
             }
         }
 
+        // Hugging Face Token Rotation Card (updates Cloudflare + Space secret)
+        if (ui.hfTokenStatus != null || ui.serverUrl.contains("workers.dev")) {
+            val hfStatus = ui.hfTokenStatus
+            Card(
+                colors = CardDefaults.cardColors(containerColor = StudioSurface),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Hugging Face Token", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        val label = when {
+                            hfStatus == null -> "Checking..."
+                            hfStatus.username != null -> "@${hfStatus.username} · ${hfStatus.source}"
+                            hfStatus.configured -> "Active (${hfStatus.source})"
+                            else -> "Not set"
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (hfStatus?.configured == true) AccentEmerald else AccentAmber
+                        )
+                    }
+                    Text(
+                        text = "If you revoke your HF token, paste a new write-scoped hf_... token here to validate & sync it directly to Cloudflare and your ZeroGPU Space.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = hfTokenInput,
+                        onValueChange = { hfTokenInput = it },
+                        label = { Text("New HF Token (hf_...)") },
+                        singleLine = true,
+                        visualTransformation = if (showHfToken) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            Row {
+                                IconButton(onClick = {
+                                    clipboard.getText()?.text?.let { hfTokenInput = it.trim() }
+                                }) {
+                                    Icon(Icons.Filled.ContentPaste, contentDescription = "Paste HF token", tint = AccentViolet)
+                                }
+                                IconButton(onClick = { showHfToken = !showHfToken }) {
+                                    Icon(
+                                        if (showHfToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                        contentDescription = "Toggle HF token visibility",
+                                        tint = TextSecondary
+                                    )
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AccentViolet,
+                            unfocusedBorderColor = StudioBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        )
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            onUpdateHfToken(hfTokenInput)
+                            hfTokenInput = ""
+                        },
+                        enabled = !ui.hfTokenUpdating && hfTokenInput.trim().startsWith("hf_"),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (ui.hfTokenUpdating) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text("Validate & Update HF Token", color = TextPrimary)
+                    }
+                }
+            }
+        }
+
         // Expandable Server Logs
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
@@ -390,6 +533,14 @@ fun ConnectScreen(
                         OutlinedButton(onClick = { onRefreshLogs(ui.logsErrorsOnly) }) {
                             Text("Refresh", color = TextPrimary)
                         }
+                        if (ui.serverLogs.isNotEmpty()) {
+                            OutlinedButton(onClick = {
+                                val text = ui.serverLogs.joinToString("\n") { it.text }
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                            }) {
+                                Text("Copy", color = AccentViolet)
+                            }
+                        }
                         if (ui.logsLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         }
@@ -402,12 +553,16 @@ fun ConnectScreen(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         if (ui.serverLogs.isEmpty()) {
-                            Text("No logs returned (tunnels may disable /api/logs).", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            Text("No logs yet. Tap Refresh after connecting.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
                         } else {
-                            ui.serverLogs.takeLast(60).forEach { line ->
+                            ui.serverLogs.takeLast(120).forEach { line ->
                                 Text(
                                     text = line.text,
-                                    color = if (line.isError) AccentRose else TextSecondary,
+                                    color = when {
+                                        line.text.startsWith("──") -> AccentAmber
+                                        line.isError -> AccentRose
+                                        else -> TextSecondary
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -435,7 +590,7 @@ fun ConnectScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    "• Whole-song mode (streaming off) + AB3 15 steps is fastest and most reliable on CPU tunnels.",
+                    "• ZeroGPU runs unquantized BF16 LM + BF16 DiT + FP32 decoder; whole-song AB3 (15 steps) is recommended.",
                     color = TextSecondary,
                     style = MaterialTheme.typography.bodySmall
                 )

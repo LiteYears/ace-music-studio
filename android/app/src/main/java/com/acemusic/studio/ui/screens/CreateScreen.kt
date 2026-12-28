@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -69,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -83,7 +85,9 @@ import com.acemusic.studio.data.DownloadTaskState
 import com.acemusic.studio.data.GenerationState
 import com.acemusic.studio.player.AudioDownloader
 import com.acemusic.studio.ui.theme.AccentAmber
+import com.acemusic.studio.ui.theme.AccentCyan
 import com.acemusic.studio.ui.theme.AccentEmerald
+import com.acemusic.studio.ui.theme.AccentIndigo
 import com.acemusic.studio.ui.theme.AccentRose
 import com.acemusic.studio.ui.theme.AccentViolet
 import com.acemusic.studio.ui.theme.StudioBg
@@ -137,30 +141,111 @@ fun CreateScreen(
     ) {
         Spacer(Modifier.height(10.dp))
 
-        // Header + Accurate Health Pill
+        // Header + Musical Studio Emblem + Accurate Health Pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "ACE Music Studio",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                Text(
-                    text = "V1 Flash · AB3 CPU-Ready",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(AccentViolet, AccentIndigo, AccentCyan)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.GraphicEq,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "ACE Music Studio",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "♪ V1 Flash · Full Precision GPU",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
             }
             HealthPill(
                 status = ui.health.status,
                 latencyMs = ui.health.latencyMs,
                 onClick = onOpenConnect
             )
+        }
+
+        // Daily ZeroGPU Quota Meter (exact seconds left today)
+        val qRem = ui.serverInfo?.quotaRemainingSec
+        val qLimit = ui.serverInfo?.quotaDailyLimitSec
+        if (qRem != null && qLimit != null && qLimit > 0) {
+            val frac = (qRem.toFloat() / qLimit.toFloat()).coerceIn(0f, 1f)
+            val qColor = when {
+                frac <= 0.2f -> AccentRose
+                frac <= 0.5f -> AccentAmber
+                else -> AccentEmerald
+            }
+            val resetText = ui.serverInfo.quotaResetAt?.let { resetSec ->
+                val diff = (resetSec - (System.currentTimeMillis() / 1000L)).coerceAtLeast(0L)
+                if (diff > 0L) {
+                    val h = diff / 3600L
+                    val m = (diff % 3600L) / 60L
+                    " · resets in ${h}h ${m}m"
+                } else ""
+            }.orEmpty()
+            Surface(
+                color = StudioSurface,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().clickable { onOpenConnect() }
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.MusicNote, null, tint = qColor, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "Today's ZeroGPU Time",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "${qRem}s / ${qLimit}s left$resetText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = qColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { frac },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
+                        color = qColor,
+                        trackColor = StudioBorder
+                    )
+                }
+            }
         }
 
         // Quick Tools Strip
@@ -498,6 +583,34 @@ fun CreateScreen(
                     )
                 )
 
+                val estRequiredQuota = remember(draft.durationSeconds, draft.steps, draft.sampler, draft.mode) {
+                    estimateZeroGpuRequiredQuota(
+                        durationSeconds = draft.durationSeconds ?: 60,
+                        steps = (draft.steps.toIntOrNull() ?: 15).coerceIn(1, 64),
+                        sampler = draft.sampler,
+                        abc = draft.mode == "score_audio" || draft.mode == "score_only"
+                    )
+                }
+                val quotaLeft = ui.serverInfo?.quotaRemainingSec
+                val overQuota = quotaLeft != null && estRequiredQuota > quotaLeft
+                val estColor = if (overQuota) AccentAmber else AccentCyan
+                Surface(
+                    color = estColor.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (overQuota) {
+                            "Est. GPU check: ~${estRequiredQuota}s (${quotaLeft}s left today) · Will auto-queue until reset"
+                        } else {
+                            "Est. GPU check: ~${estRequiredQuota}s" + (quotaLeft?.let { " · fits in ${it}s left today" } ?: "")
+                        },
+                        color = estColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -520,7 +633,7 @@ fun CreateScreen(
 
                 MiniToggle(
                     "Stream while generating",
-                    if (draft.mode == "score_only") "Disabled in Score Only mode" else "Off = whole-song AB3 (faster on CPU)",
+                    if (draft.mode == "score_only") "Disabled in Score Only mode" else "Off = whole-song (fastest on ZeroGPU)",
                     draft.streaming && draft.mode != "score_only"
                 ) { v ->
                     if (draft.mode != "score_only") onUpdateDraft { it.copy(streaming = v) }
@@ -618,7 +731,7 @@ fun CreateScreen(
 
                         Text("DiT Solver", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("ab3" to "AB3 (Best CPU)", "euler16" to "Euler 16", "midpoint" to "Midpoint").forEach { (k, label) ->
+                            listOf("ab3" to "AB3 (Recommended)", "euler16" to "Euler 16", "midpoint" to "Midpoint (HQ)").forEach { (k, label) ->
                                 FilterChip(
                                     selected = draft.sampler == k,
                                     onClick = { onUpdateDraft { it.copy(sampler = k) } },
@@ -695,7 +808,7 @@ fun CreateScreen(
                         TextButton(onClick = onResetAdvanced) {
                             Icon(Icons.Filled.RestartAlt, null, modifier = Modifier.size(16.dp), tint = AccentAmber)
                             Spacer(Modifier.width(6.dp))
-                            Text("Reset to Recommended CPU/Low-RAM Defaults", color = AccentAmber)
+                            Text("Reset to Recommended ZeroGPU Defaults", color = AccentAmber)
                         }
                     }
                 }
@@ -947,15 +1060,25 @@ private fun GenerationStudioCard(
                 }
             }
 
-            // Stage pipeline chips
+            // Stage pipeline chips (includes ZeroGPU Init / Upload stages)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf("plan" to "Plan", "abc" to "Score", "music" to "Music", "first_window" to "Window", "dit" to "DiT", "decoder" to "Decode").forEach { (k, label) ->
-                    val active = gen.stage.equals(k, ignoreCase = true)
+                listOf(
+                    "initializing" to "Init",
+                    "plan" to "Plan",
+                    "abc" to "Score",
+                    "music" to "Music",
+                    "dit" to "DiT",
+                    "decoder" to "Decode",
+                    "encode_audio" to "Encode",
+                    "upload" to "Upload"
+                ).forEach { (k, label) ->
+                    val active = gen.stage.equals(k, ignoreCase = true) ||
+                        (k == "initializing" && gen.stage.equals("loading_models", ignoreCase = true))
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = if (active) AccentViolet else StudioSurface
@@ -994,10 +1117,28 @@ private fun GenerationStudioCard(
                 }
             }
 
-            // Telemetry line
+            // Friendly human hint for cloud queue/init/retry stages
+            val stageHint = when (gen.stage.lowercase()) {
+                "initializing", "loading_models" -> "Starting ZeroGPU & loading full BF16 models..."
+                "quota_wait" -> "Waiting for daily ZeroGPU reset — will run automatically"
+                "retry_wait" -> "Waiting to retry (ZeroGPU quota or transient error)..."
+                "queued" -> "Queued — waiting for next available ZeroGPU slot..."
+                "encode_audio" -> "Encoding finished audio..."
+                else -> null
+            }
+            if (gen.isActive && stageHint != null) {
+                Text(
+                    text = stageHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentAmber
+                )
+            }
+
+            // Telemetry line with live ticking elapsed fallback
             Text(
                 text = buildString {
-                    append("Elapsed ${String.format("%.0f", gen.elapsedSeconds)}s")
+                    val shownElapsed = gen.elapsedSeconds.toLong().coerceAtLeast(0L)
+                    append("Elapsed ${shownElapsed}s")
                     if (gen.generatedAudioSeconds > 0.0) {
                         append(" · Audio ${String.format("%.1f", gen.generatedAudioSeconds)}s")
                     }
@@ -1194,4 +1335,18 @@ private fun formatDurationLabel(seconds: Int): String {
         val s = seconds % 60
         if (s == 0) "${m}m" else "${m}m ${s}s"
     } else "${seconds}s"
+}
+
+private fun estimateZeroGpuRequiredQuota(
+    durationSeconds: Int,
+    steps: Int,
+    sampler: String,
+    abc: Boolean
+): Int {
+    val secs = durationSeconds.coerceIn(15, 360).toDouble()
+    val stepFactor = maxOf(1.0, steps.toDouble() / 15.0)
+    val samplerFactor = if (sampler == "midpoint" || sampler == "euler50") 1.6 else 1.0
+    val abcBonus = if (abc) 12.0 else 0.0
+    val estGpuSec = kotlin.math.min(240.0, kotlin.math.max(45.0, kotlin.math.ceil(35.0 + 0.25 * secs * stepFactor * samplerFactor + abcBonus)))
+    return kotlin.math.ceil(estGpuSec * 1.5).toInt()
 }

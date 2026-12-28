@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) {
+        file.inputStream().use(::load)
+    }
+}
+val defaultApiToken = (project.findProperty("aceApiToken") as String?)
+    ?: localProps.getProperty("aceApiToken")
+    ?: ""
+val escapedDefaultApiToken = defaultApiToken.replace("\\", "\\\\").replace("\"", "\\\"")
 
 android {
     namespace = "com.acemusic.studio"
@@ -12,8 +25,10 @@ android {
         applicationId = "com.acemusic.studio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.0.1"
+        versionCode = 10
+        versionName = "2.2.0"
+
+        buildConfigField("String", "DEFAULT_API_TOKEN", "\"$escapedDefaultApiToken\"")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -43,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -69,4 +85,5 @@ dependencies {
     implementation("androidx.media3:media3-common:1.5.0")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 }
