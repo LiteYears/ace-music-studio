@@ -85,7 +85,7 @@ export function canAcceptZeroGpuJob(job, providerState, nowSec = Math.floor(Date
       if (
         providerState.quota_remaining_sec !== null &&
         providerState.quota_remaining_sec !== undefined &&
-        Number(providerState.quota_remaining_sec) < requiredQuotaSec
+        Number(providerState.quota_remaining_sec) <= requiredQuotaSec
       ) {
         const rem = Math.max(0, Math.round(Number(providerState.quota_remaining_sec)));
         const reqInt = Math.ceil(requiredQuotaSec);
@@ -201,15 +201,19 @@ export function createHfZeroGpuDispatcher(env, deps = {}) {
   async function recordCooldown(errorCode, errorMessage, cooldownSec, quotaRemaining = null, quotaResetAt = null) {
     if (!env.DB) return;
     const now = nowFn();
-    const effectiveCooldownUntil = quotaResetAt && quotaResetAt > now
-      ? Math.min(quotaResetAt, now + Math.max(cooldownSec, 300))
-      : now + cooldownSec;
+    const hasPartialQuota = quotaRemaining !== null && Number.isFinite(Number(quotaRemaining)) && Number(quotaRemaining) > 0;
+    const available = hasPartialQuota ? 1 : 0;
+    const effectiveCooldownUntil = hasPartialQuota
+      ? null
+      : quotaResetAt && quotaResetAt > now
+        ? Math.min(quotaResetAt, now + Math.max(cooldownSec, 300))
+        : now + cooldownSec;
     await env.DB
       .prepare(
         `INSERT INTO provider_state (provider_id, enabled, available, quota_remaining_sec, quota_reset_at, max_duration_sec, cooldown_until, last_error, updated_at)
-         VALUES (?, 1, 0, ?, ?, 360, ?, ?, ?)
+         VALUES (?, 1, ?, ?, ?, 360, ?, ?, ?)
          ON CONFLICT(provider_id) DO UPDATE SET
-           available = 0,
+           available = excluded.available,
            quota_remaining_sec = COALESCE(excluded.quota_remaining_sec, provider_state.quota_remaining_sec),
            quota_reset_at = COALESCE(excluded.quota_reset_at, provider_state.quota_reset_at),
            cooldown_until = excluded.cooldown_until,
@@ -218,6 +222,7 @@ export function createHfZeroGpuDispatcher(env, deps = {}) {
       )
       .bind(
         HF_ZEROGPU_PROVIDER_ID,
+        available,
         quotaRemaining,
         quotaResetAt,
         effectiveCooldownUntil,

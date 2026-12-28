@@ -207,31 +207,71 @@ export async function handleCompatRequest(request, url, path, env) {
   }
 
   if (method === "GET" && path === "/api/info") {
-    const activeRows = await env.DB
-      .prepare(
-        `SELECT id, status FROM jobs
-         WHERE client_id = ? AND status IN ('QUEUED', 'INITIALIZING', 'GENERATING', 'UPLOADING')
-         ORDER BY queue_seq ASC LIMIT 25`,
-      )
-      .bind(clientId)
-      .all();
+    const now = nowSeconds();
+    let activeRows = null;
+    let providerState = null;
+    let tokenUpdatedAt = 0;
+    let spaceModeInfo = { mode: "bf16", updated_at: null };
+
+    if (typeof env.DB.batch === "function") {
+      try {
+        const [jobsRes, psRes, tokRes, modeRes] = await env.DB.batch([
+          env.DB
+            .prepare(
+              `SELECT id, status FROM jobs
+               WHERE client_id = ? AND status IN ('QUEUED', 'INITIALIZING', 'GENERATING', 'UPLOADING')
+               ORDER BY queue_seq ASC LIMIT 25`,
+            )
+            .bind(clientId),
+          env.DB.prepare(
+            `SELECT available, cooldown_until, quota_remaining_sec, quota_reset_at, last_error, updated_at FROM provider_state WHERE provider_id = 'hf_zerogpu'`,
+          ),
+          env.DB.prepare(`SELECT updated_at FROM runtime_config WHERE key = 'hf_token'`),
+          env.DB.prepare(`SELECT value, updated_at FROM runtime_config WHERE key = 'space_mode'`),
+        ]);
+        activeRows = jobsRes;
+        providerState = psRes?.results?.[0] || null;
+        const tokRow = tokRes?.results?.[0] || null;
+        tokenUpdatedAt = tokRow?.updated_at ? Number(tokRow.updated_at) : 0;
+        const modeRow = modeRes?.results?.[0] || null;
+        const val = typeof modeRow?.value === "string" ? modeRow.value.trim().toLowerCase() : "";
+        if (val === "int4" || val === "bf16") {
+          spaceModeInfo = { mode: val, updated_at: modeRow?.updated_at ? Number(modeRow.updated_at) : null };
+        }
+      } catch {
+        // Fallback to sequential queries if batch fails (e.g. older snapshot missing runtime_config)
+        activeRows = null;
+      }
+    }
+
+    if (activeRows === null) {
+      activeRows = await env.DB
+        .prepare(
+          `SELECT id, status FROM jobs
+           WHERE client_id = ? AND status IN ('QUEUED', 'INITIALIZING', 'GENERATING', 'UPLOADING')
+           ORDER BY queue_seq ASC LIMIT 25`,
+        )
+        .bind(clientId)
+        .all();
+      providerState = await env.DB
+        .prepare(`SELECT available, cooldown_until, quota_remaining_sec, quota_reset_at, last_error, updated_at FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
+        .first();
+      try {
+        const tokRow = await env.DB.prepare(`SELECT updated_at FROM runtime_config WHERE key = 'hf_token'`).first();
+        tokenUpdatedAt = tokRow?.updated_at ? Number(tokRow.updated_at) : 0;
+      } catch {
+        tokenUpdatedAt = 0;
+      }
+      spaceModeInfo = await getStoredSpaceMode(env);
+    }
+
     const running = [];
     const queued = [];
     for (const r of activeRows?.results || []) {
       if (r.status === STATUS.QUEUED) queued.push(r.id);
       else running.push(r.id);
     }
-    let providerState = await env.DB
-      .prepare(`SELECT available, cooldown_until, quota_remaining_sec, quota_reset_at, last_error, updated_at FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
-      .first();
-    const now = nowSeconds();
-    let tokenUpdatedAt = 0;
-    try {
-      const tokRow = await env.DB.prepare(`SELECT updated_at FROM runtime_config WHERE key = 'hf_token'`).first();
-      tokenUpdatedAt = tokRow?.updated_at ? Number(tokRow.updated_at) : 0;
-    } catch {
-      tokenUpdatedAt = 0;
-    }
+
     const providerUpdatedAt = providerState?.updated_at ? Number(providerState.updated_at) : 0;
     // If the HF token was rotated after the last cached quota measurement,
     // clear the stale old-account quota row so refresh immediately shows 300s.
@@ -239,7 +279,6 @@ export async function handleCompatRequest(request, url, path, env) {
       await resetHfQuotaState(env.DB, now);
       providerState = null;
     }
-    const spaceModeInfo = await getStoredSpaceMode(env);
     const modeSpec = SPACE_MODES[spaceModeInfo.mode];
 
     const dailyLimitSec = 300;

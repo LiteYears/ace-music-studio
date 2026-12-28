@@ -125,6 +125,43 @@ export async function handleRequest(request, env) {
     if (action === "complete") {
       const res = await completeJob(env.DB, jobId, workerId, body);
       if (!res.ok) return errorJson(res.status, res.code, res.message);
+      if (!res.idempotent) {
+        const now = nowSeconds();
+        const rawGpu = Number(body.gpu_elapsed_sec ?? body.elapsed_sec);
+        const wallFallback = res.job.started_at && res.job.completed_at
+          ? Math.max(0, Number(res.job.completed_at) - Number(res.job.started_at))
+          : 0;
+        const usedSec = Number.isFinite(rawGpu) && rawGpu > 0
+          ? Math.min(240, rawGpu)
+          : Math.min(240, wallFallback);
+        if (usedSec > 0) {
+          try {
+            const ps = await env.DB
+              .prepare(`SELECT quota_remaining_sec, quota_reset_at FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
+              .first();
+            const resetAt = ps?.quota_reset_at ? Number(ps.quota_reset_at) : null;
+            const expired = resetAt !== null && resetAt <= now;
+            const baseRem = !expired && ps?.quota_remaining_sec !== null && ps?.quota_remaining_sec !== undefined
+              ? Number(ps.quota_remaining_sec)
+              : 300;
+            const nextRem = Math.max(0, Math.round((baseRem - usedSec) * 100) / 100);
+            await env.DB
+              .prepare(
+                `INSERT INTO provider_state (provider_id, enabled, available, quota_remaining_sec, quota_reset_at, max_duration_sec, cooldown_until, last_error, updated_at)
+                 VALUES ('hf_zerogpu', 1, ?, ?, ?, 360, NULL, NULL, ?)
+                 ON CONFLICT(provider_id) DO UPDATE SET
+                   available = excluded.available,
+                   quota_remaining_sec = excluded.quota_remaining_sec,
+                   quota_reset_at = excluded.quota_reset_at,
+                   updated_at = excluded.updated_at`,
+              )
+              .bind(nextRem > 0 ? 1 : 0, nextRem, expired ? null : resetAt, now)
+              .run();
+          } catch {
+            // Non-fatal: never fail a completed job callback over quota bookkeeping
+          }
+        }
+      }
       return json({ ok: true, job_id: jobId, status: res.job.status, idempotent: Boolean(res.idempotent) });
     }
     if (action === "fail") {

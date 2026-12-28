@@ -467,3 +467,89 @@ test("HF token rotation resets cached quota state, wakes quota_wait jobs, and GE
   }
 });
 
+test("partial quota rejection avoids global cooldown, exact equality is rejected, complete deducts quota once, and /api/info uses D1 batch", async () => {
+  // 1. Partial quota error (120s requested vs 120s left) must NOT set global cooldown_until
+  const env = createEnv({
+    HF_SPACE_URL: "https://example-space.hf.space",
+    HF_WORKER_DISPATCH_TOKEN: DISPATCH_TOKEN,
+    HF_QUOTA_COOLDOWN_SECONDS: "3600",
+  });
+  const fixedNow = nowSeconds();
+  env.PROVIDER_DISPATCHER = createHfZeroGpuDispatcher(env, {
+    nowFn: () => fixedNow,
+    fetchFn: async (url) => {
+      if (String(url).endsWith("/run_job")) {
+        return new Response(JSON.stringify({ event_id: "evt_partial_1" }), { status: 200 });
+      }
+      const sse =
+        'event: error\ndata: {"error":"You have exceeded your free ZeroGPU quota (120s requested vs. 120s left). Try again in 23:51:06."}\n\n';
+      return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+    },
+  });
+
+  const created = await (
+    await worker.fetch(req("/api/jobs", { method: "POST", body: { prompt: "partial quota test", duration_sec: 120 } }), env)
+  ).json();
+  await handleQueueBatch({ messages: [makeMsg({ job_id: created.job_id })] }, env);
+
+  const psPartial = await env.DB
+    .prepare(`SELECT available, quota_remaining_sec, cooldown_until FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
+    .first();
+  assert.equal(psPartial.available, 1);
+  assert.equal(psPartial.quota_remaining_sec, 120);
+  assert.equal(psPartial.cooldown_until, null);
+
+  // Small 15s song fits in 120s left (est 45s -> 67.5s required < 120s)
+  assert.equal(canAcceptZeroGpuJob({ duration_sec: 15, steps: 15, sampler: "ab3" }, psPartial, fixedNow).ok, true);
+  // Exact boundary (120s left vs 120s required) must be rejected
+  assert.equal(canAcceptZeroGpuJob({ duration_sec: 15, steps: 15, sampler: "ab3" }, { ...psPartial, quota_remaining_sec: 67.5 }, fixedNow).ok, false);
+
+  // 2. Completing a job deducts elapsed_sec once (idempotent retry does not double-deduct)
+  const j2 = await (
+    await worker.fetch(req("/api/jobs", { method: "POST", body: { prompt: "deduct test", duration_sec: 30 } }), env)
+  ).json();
+  await env.DB
+    .prepare(`UPDATE jobs SET status = 'GENERATING', lease_owner = 'hf-zerogpu-worker', lease_expires_at = ?, started_at = ? WHERE id = ?`)
+    .bind(fixedNow + 180, fixedNow - 40, j2.job_id)
+    .run();
+
+  const completeBody = {
+    worker_id: "hf-zerogpu-worker",
+    storage_backend: "hf_dataset",
+    storage_key: `audio/${j2.job_id}.mp3`,
+    audio_format: "mp3",
+    audio_bytes: 12345,
+    audio_duration_sec: 30,
+    elapsed_sec: 50,
+  };
+  const c1 = await worker.fetch(
+    req(`/internal/workers/${j2.job_id}/complete`, { method: "POST", token: null, headers: { "x-worker-token": WORKER_TOKEN }, body: completeBody }),
+    env,
+  );
+  assert.equal(c1.status, 200);
+  const psDeducted = await env.DB.prepare(`SELECT quota_remaining_sec FROM provider_state WHERE provider_id = 'hf_zerogpu'`).first();
+  assert.equal(psDeducted.quota_remaining_sec, 70);
+
+  // Duplicate complete callback must be idempotent and NOT deduct again
+  const c2 = await worker.fetch(
+    req(`/internal/workers/${j2.job_id}/complete`, { method: "POST", token: null, headers: { "x-worker-token": WORKER_TOKEN }, body: completeBody }),
+    env,
+  );
+  assert.equal(c2.status, 200);
+  const psAfterDup = await env.DB.prepare(`SELECT quota_remaining_sec FROM provider_state WHERE provider_id = 'hf_zerogpu'`).first();
+  assert.equal(psAfterDup.quota_remaining_sec, 70);
+
+  // 3. GET /api/info uses env.DB.batch when available
+  let batchCalls = 0;
+  env.DB.batch = async (stmts) => {
+    batchCalls++;
+    const out = [];
+    for (const s of stmts) out.push(await s.all());
+    return out;
+  };
+  const info = await (await worker.fetch(req("/api/info"), env)).json();
+  assert.equal(batchCalls, 1);
+  assert.equal(info.quota_remaining_sec, 70);
+});
+
+
