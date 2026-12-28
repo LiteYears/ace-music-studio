@@ -148,6 +148,23 @@ async function getStoredSpaceMode(env) {
   return { mode: "bf16", updated_at: null };
 }
 
+async function resetHfQuotaState(db, now) {
+  await db
+    .prepare(
+      `INSERT INTO provider_state (provider_id, enabled, available, quota_remaining_sec, quota_reset_at, max_duration_sec, cooldown_until, last_error, updated_at)
+       VALUES ('hf_zerogpu', 1, 1, NULL, NULL, 360, NULL, NULL, ?)
+       ON CONFLICT(provider_id) DO UPDATE SET
+         available = 1,
+         quota_remaining_sec = NULL,
+         quota_reset_at = NULL,
+         cooldown_until = NULL,
+         last_error = NULL,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(now)
+    .run();
+}
+
 /**
  * Handle legacy Android AceMusicApi.kt endpoints.
  * Returns a Response when matched, or null to let the core /api/jobs router handle it.
@@ -204,10 +221,24 @@ export async function handleCompatRequest(request, url, path, env) {
       if (r.status === STATUS.QUEUED) queued.push(r.id);
       else running.push(r.id);
     }
-    const providerState = await env.DB
-      .prepare(`SELECT available, cooldown_until, quota_remaining_sec, quota_reset_at, last_error FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
+    let providerState = await env.DB
+      .prepare(`SELECT available, cooldown_until, quota_remaining_sec, quota_reset_at, last_error, updated_at FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
       .first();
     const now = nowSeconds();
+    let tokenUpdatedAt = 0;
+    try {
+      const tokRow = await env.DB.prepare(`SELECT updated_at FROM runtime_config WHERE key = 'hf_token'`).first();
+      tokenUpdatedAt = tokRow?.updated_at ? Number(tokRow.updated_at) : 0;
+    } catch {
+      tokenUpdatedAt = 0;
+    }
+    const providerUpdatedAt = providerState?.updated_at ? Number(providerState.updated_at) : 0;
+    // If the HF token was rotated after the last cached quota measurement,
+    // clear the stale old-account quota row so refresh immediately shows 300s.
+    if (providerState && tokenUpdatedAt > providerUpdatedAt) {
+      await resetHfQuotaState(env.DB, now);
+      providerState = null;
+    }
     const spaceModeInfo = await getStoredSpaceMode(env);
     const modeSpec = SPACE_MODES[spaceModeInfo.mode];
 
@@ -345,7 +376,19 @@ export async function handleCompatRequest(request, url, path, env) {
       return compatError(502, `Could not reach Hugging Face to validate token: ${e?.message || e}`);
     }
 
+    let prevRow = null;
+    try {
+      prevRow = await env.DB
+        .prepare(`SELECT value, updated_at FROM runtime_config WHERE key = 'hf_token'`)
+        .first();
+    } catch {
+      prevRow = null;
+    }
+    const prevToken = typeof prevRow?.value === "string" ? prevRow.value.trim() : "";
+    const tokenChanged = prevToken !== newToken;
+
     const now = nowSeconds();
+    const storedUpdatedAt = tokenChanged ? now : Number(prevRow?.updated_at || now);
     const metaJson = JSON.stringify({ username });
     await env.DB
       .prepare(
@@ -356,8 +399,42 @@ export async function handleCompatRequest(request, url, path, env) {
            meta_json = excluded.meta_json,
            updated_at = excluded.updated_at`,
       )
-      .bind(newToken, metaJson, now)
+      .bind(newToken, metaJson, storedUpdatedAt)
       .run();
+
+    // New token means fresh ZeroGPU quota — clear the stale cached row and wake quota_wait jobs
+    let quotaReset = false;
+    let wokenJobs = 0;
+    if (tokenChanged) {
+      await resetHfQuotaState(env.DB, now);
+      quotaReset = true;
+      const waitingRes = await env.DB
+        .prepare(
+          `SELECT id FROM jobs
+           WHERE status = 'QUEUED' AND progress_stage = 'quota_wait'
+           ORDER BY queue_seq ASC
+           LIMIT 25`,
+        )
+        .all();
+      for (const row of waitingRes?.results || []) {
+        await env.DB
+          .prepare(
+            `UPDATE jobs
+             SET progress_stage = NULL,
+                 next_retry_at = NULL,
+                 last_enqueued_at = ?,
+                 updated_at = ?
+             WHERE id = ?`,
+          )
+          .bind(now, now, row.id)
+          .run();
+        if (env.JOBS_QUEUE) {
+          await env.JOBS_QUEUE.send({ job_id: row.id, reason: "hf_token_rotated", ts: now });
+        }
+        await recordEvent(env.DB, row.id, "re_enqueued", STATUS.QUEUED, "HF token rotated — quota reset, re-enqueued automatically", null, now);
+        wokenJobs++;
+      }
+    }
 
     // Best-effort sync to HF Space secret so audio uploads keep working seamlessly
     let spaceSecretUpdated = false;
@@ -389,10 +466,12 @@ export async function handleCompatRequest(request, url, path, env) {
       source: "app",
       username,
       space_secret_updated: spaceSecretUpdated,
-      updated_at: now,
+      quota_reset: quotaReset,
+      woken_jobs: wokenJobs,
+      updated_at: storedUpdatedAt,
       message: spaceSecretUpdated
-        ? `HF token verified (@${username || "ok"}) and synced to Cloudflare + Space.`
-        : `HF token verified (@${username || "ok"}) and saved on Cloudflare.`,
+        ? `HF token verified (@${username || "ok"})${quotaReset ? ", quota reset to 300s," : ""} and synced to Cloudflare + Space.`
+        : `HF token verified (@${username || "ok"})${quotaReset ? ", quota reset to 300s," : ""} and saved on Cloudflare.`,
     });
   }
 

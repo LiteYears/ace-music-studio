@@ -356,3 +356,114 @@ test("buildDispatchPayload preserves caption, lyrics, and normalized options", (
   assert.equal(payload.options.bpm, 94);
   assert.equal(payload.options.streaming, false);
 });
+
+test("HF token rotation resets cached quota state, wakes quota_wait jobs, and GET /api/info clears stale rows", async () => {
+  const env = createEnv();
+  const now = nowSeconds();
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    if (s.includes("/api/whoami-v2")) {
+      return new Response(JSON.stringify({ name: "tester" }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (s.includes("/secrets")) {
+      return new Response("{}", { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+
+  try {
+    // Seed exhausted provider_state and a queued quota_wait job
+    await env.DB
+      .prepare(
+        `INSERT INTO provider_state (provider_id, enabled, available, quota_remaining_sec, quota_reset_at, max_duration_sec, cooldown_until, last_error, updated_at)
+         VALUES ('hf_zerogpu', 1, 0, 20, ?, 360, ?, 'quota exhausted', ?)`,
+      )
+      .bind(now + 3600, now + 1800, now - 60)
+      .run();
+
+    const createdRes = await worker.fetch(
+      req("/api/jobs", {
+        method: "POST",
+        body: { prompt: "Waiting song", duration_sec: 120, output_format: "mp3" },
+      }),
+      env,
+    );
+    const created = await createdRes.json();
+    await env.DB
+      .prepare(`UPDATE jobs SET progress_stage = 'quota_wait', next_retry_at = ? WHERE id = ?`)
+      .bind(now + 3600, created.job_id)
+      .run();
+    env.JOBS_QUEUE.sent.length = 0;
+
+    // 1. Rotate to a new token -> resets provider_state and wakes waiting job
+    const rotRes = await worker.fetch(
+      req("/api/admin/hf-token", {
+        method: "POST",
+        body: { token: "hf_new_token_1234567890abcdef" },
+      }),
+      env,
+    );
+    assert.equal(rotRes.status, 200);
+    const rotBody = await rotRes.json();
+    assert.equal(rotBody.quota_reset, true);
+    assert.equal(rotBody.woken_jobs, 1);
+    assert.equal(env.JOBS_QUEUE.sent[0].body.job_id, created.job_id);
+    assert.equal(env.JOBS_QUEUE.sent[0].body.reason, "hf_token_rotated");
+
+    const infoAfterRotate = await (await worker.fetch(req("/api/info"), env)).json();
+    assert.equal(infoAfterRotate.quota_remaining_sec, 300);
+    assert.equal(infoAfterRotate.quota_reset_at, null);
+    assert.equal(infoAfterRotate.quota_source, "daily_max");
+
+    // 2. Simulate quota dropping on the new token, then re-saving the EXACT same token -> must NOT reset quota
+    await env.DB
+      .prepare(
+        `UPDATE provider_state
+         SET available = 0, quota_remaining_sec = 45, quota_reset_at = ?, updated_at = ?
+         WHERE provider_id = 'hf_zerogpu'`,
+      )
+      .bind(now + 3600, now + 10)
+      .run();
+
+    const sameRes = await worker.fetch(
+      req("/api/admin/hf-token", {
+        method: "POST",
+        body: { token: "hf_new_token_1234567890abcdef" },
+      }),
+      env,
+    );
+    assert.equal(sameRes.status, 200);
+    const sameBody = await sameRes.json();
+    assert.equal(sameBody.quota_reset, false);
+    assert.equal(sameBody.woken_jobs, 0);
+
+    const infoAfterSame = await (await worker.fetch(req("/api/info"), env)).json();
+    assert.equal(infoAfterSame.quota_remaining_sec, 45);
+    assert.equal(infoAfterSame.quota_source, "measured");
+
+    // 3. Simulate pre-fix rotation where runtime_config.updated_at > provider_state.updated_at -> GET /api/info auto-resets it
+    await env.DB
+      .prepare(`UPDATE runtime_config SET updated_at = ? WHERE key = 'hf_token'`)
+      .bind(now + 20)
+      .run();
+
+    const infoAfterStale = await (await worker.fetch(req("/api/info"), env)).json();
+    assert.equal(infoAfterStale.quota_remaining_sec, 300);
+    assert.equal(infoAfterStale.quota_reset_at, null);
+    assert.equal(infoAfterStale.quota_source, "daily_max");
+
+    const psFinal = await env.DB
+      .prepare(`SELECT available, quota_remaining_sec, quota_reset_at, cooldown_until, last_error FROM provider_state WHERE provider_id = 'hf_zerogpu'`)
+      .first();
+    assert.equal(psFinal.available, 1);
+    assert.equal(psFinal.quota_remaining_sec, null);
+    assert.equal(psFinal.quota_reset_at, null);
+    assert.equal(psFinal.cooldown_until, null);
+    assert.equal(psFinal.last_error, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
