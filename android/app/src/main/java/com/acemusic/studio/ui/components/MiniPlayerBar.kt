@@ -88,23 +88,24 @@ fun MiniPlayerBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .clickable(onClick = onExpand),
         color = StudioSurfaceHigh,
-        shape = RoundedCornerShape(18.dp),
-        tonalElevation = 6.dp,
-        shadowElevation = 10.dp
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
+        tonalElevation = 0.dp,
+        shadowElevation = 12.dp
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(StudioBorder),
+                        .background(StudioSurface),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!state.coverUrl.isNullOrBlank()) {

@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import coil.Coil
 import coil.ImageLoader
 import com.acemusic.studio.ui.components.MiniPlayerBar
@@ -57,6 +58,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Match system bars to the matte obsidian studio chrome.
+        @Suppress("DEPRECATION")
+        window.statusBarColor = android.graphics.Color.parseColor("#09090B")
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.parseColor("#0E0E12")
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
         // Share pooled OkHttpClient with auth headers so tunnel cover images load cleanly.
         val imageClient = viewModel.api.httpClient.newBuilder()
@@ -122,7 +133,14 @@ class MainActivity : ComponentActivity() {
                                 onRetry = viewModel.player::retry,
                                 onStreamFallback = viewModel.player::playOnlineFallback
                             )
-                            NavigationBar(containerColor = StudioSurface) {
+                            androidx.compose.material3.HorizontalDivider(
+                                thickness = 1.dp,
+                                color = com.acemusic.studio.ui.theme.StudioBorder
+                            )
+                            NavigationBar(
+                                containerColor = StudioSurface,
+                                tonalElevation = 0.dp
+                            ) {
                                 val items = listOf(
                                     Triple(0, "Create", Icons.Filled.AutoAwesome),
                                     Triple(1, "Library", Icons.Filled.LibraryMusic),
@@ -146,6 +164,7 @@ class MainActivity : ComponentActivity() {
                                         colors = NavigationBarItemDefaults.colors(
                                             selectedIconColor = AccentViolet,
                                             selectedTextColor = TextPrimary,
+                                            indicatorColor = AccentViolet.copy(alpha = 0.14f),
                                             unselectedIconColor = TextSecondary,
                                             unselectedTextColor = TextSecondary
                                         )

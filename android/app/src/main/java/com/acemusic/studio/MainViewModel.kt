@@ -182,7 +182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val cachedCount = _ui.value.songs.size
-        logEvent("App started (v2.3.0) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
+        logEvent("App started (v2.4.0) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
         if (settings.serverUrl.isNotBlank()) {
             connectAndSync(showToast = false)
         }

@@ -155,11 +155,11 @@ fun CreateScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             Brush.linearGradient(
-                                colors = listOf(AccentViolet, AccentIndigo, AccentCyan)
+                                colors = listOf(AccentViolet, AccentIndigo)
                             )
                         ),
                     contentAlignment = Alignment.Center
@@ -173,7 +173,7 @@ fun CreateScreen(
                 }
                 Column {
                     Text(
-                        text = "ACE Music Studio",
+                        text = "ACE Studio",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
@@ -181,8 +181,8 @@ fun CreateScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "♪ V1 Flash · Full Precision GPU",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = if (ui.spaceMode == "int4") "V1 FLASH · INT4 QUOTA MODE" else "V1 FLASH · BF16 MASTER MODE",
+                        style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
                 }
@@ -214,10 +214,11 @@ fun CreateScreen(
             }.orEmpty()
             Surface(
                 color = StudioSurface,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
                 modifier = Modifier.fillMaxWidth().clickable { onOpenConnect() }
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -334,7 +335,7 @@ fun CreateScreen(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -381,10 +382,11 @@ fun CreateScreen(
         // Prompt Card
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Style & Prompt", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 OutlinedTextField(
                     value = draft.caption,
@@ -397,6 +399,8 @@ fun CreateScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentViolet,
                         unfocusedBorderColor = StudioBorder,
+                        focusedContainerColor = StudioSurfaceHigh,
+                        unfocusedContainerColor = StudioSurfaceHigh,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
                     )
@@ -407,10 +411,11 @@ fun CreateScreen(
         // Lyrics Card
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -458,6 +463,8 @@ fun CreateScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentViolet,
                         unfocusedBorderColor = StudioBorder,
+                        focusedContainerColor = StudioSurfaceHigh,
+                        unfocusedContainerColor = StudioSurfaceHigh,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
                     )
@@ -468,10 +475,11 @@ fun CreateScreen(
         // Mode & Plan Preview Card
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Output Mode", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -550,10 +558,11 @@ fun CreateScreen(
         // Duration & Behavior Card
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -668,10 +677,11 @@ fun CreateScreen(
         // Expandable Advanced Studio Controls
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1029,10 +1039,11 @@ private fun GenerationStudioCard(
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = StudioSurfaceHigh),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

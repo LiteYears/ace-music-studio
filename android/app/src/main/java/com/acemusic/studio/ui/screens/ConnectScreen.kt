@@ -131,7 +131,8 @@ fun ConnectScreen(
         }
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -270,7 +271,8 @@ fun ConnectScreen(
         // Quality vs. Daily Quota Card (HF Space BF16 <-> INT4 toggle)
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             val isInt4 = ui.spaceMode == "int4"
@@ -338,7 +340,8 @@ fun ConnectScreen(
         // Endpoint Card
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -360,6 +363,8 @@ fun ConnectScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentViolet,
                         unfocusedBorderColor = StudioBorder,
+                        focusedContainerColor = StudioSurfaceHigh,
+                        unfocusedContainerColor = StudioSurfaceHigh,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
                     )
@@ -415,6 +420,8 @@ fun ConnectScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = AccentViolet,
                         unfocusedBorderColor = StudioBorder,
+                        focusedContainerColor = StudioSurfaceHigh,
+                        unfocusedContainerColor = StudioSurfaceHigh,
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
                     )
@@ -442,7 +449,8 @@ fun ConnectScreen(
         // Audio & Download Settings
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -571,7 +579,8 @@ fun ConnectScreen(
         // Expandable Server Logs
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -645,7 +654,8 @@ fun ConnectScreen(
         // Hosting Tips
         Card(
             colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
