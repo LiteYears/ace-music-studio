@@ -45,12 +45,12 @@ export async function serveStoredAudio(job, env, request = null) {
   if (backend === "hf_dataset") {
     const repo = typeof env.HF_AUDIO_REPO === "string" ? env.HF_AUDIO_REPO.trim() : "";
     let hfToken = typeof env.HF_TOKEN === "string" ? env.HF_TOKEN.trim() : "";
-    if (env.DB) {
+    if (!hfToken && env.DB) {
       try {
         const cfg = await env.DB.prepare(`SELECT value FROM runtime_config WHERE key = 'hf_token'`).first();
         if (cfg?.value) hfToken = String(cfg.value).trim();
       } catch {
-        // fallback to env.HF_TOKEN
+        // leave empty if table unavailable
       }
     }
     if (!repo || !hfToken) {
@@ -158,12 +158,12 @@ export async function deleteStoredAudio(job, env) {
   }
   const repo = typeof env.HF_AUDIO_REPO === "string" ? env.HF_AUDIO_REPO.trim() : "";
   let hfToken = typeof env.HF_TOKEN === "string" ? env.HF_TOKEN.trim() : "";
-  if (env.DB) {
+  if (!hfToken && env.DB) {
     try {
       const cfg = await env.DB.prepare(`SELECT value FROM runtime_config WHERE key = 'hf_token'`).first();
       if (cfg?.value) hfToken = String(cfg.value).trim();
     } catch {
-      // fallback to env.HF_TOKEN
+      // leave empty if table unavailable
     }
   }
   const cleanKey = String(job.storage_key).replace(/^\/+/, "");

@@ -436,14 +436,17 @@ export async function handleCompatRequest(request, url, path, env) {
       }
     }
 
-    // Best-effort sync to HF Space secret so audio uploads keep working seamlessly
+    // Best-effort sync to HF Space secret ONLY when the token belongs to the Space owner
+    // (rotating a secondary account's quota token must not overwrite the owner upload token).
     let spaceSecretUpdated = false;
     const spaceRepo = typeof env.HF_SPACE_REPO === "string" && env.HF_SPACE_REPO.trim()
       ? env.HF_SPACE_REPO.trim()
       : username
         ? `${username}/ace-music-zerogpu-worker`
         : "";
-    if (spaceRepo) {
+    const spaceOwner = spaceRepo.includes("/") ? spaceRepo.split("/")[0].toLowerCase() : "";
+    const isSpaceOwnerToken = Boolean(spaceOwner && username && username.toLowerCase() === spaceOwner);
+    if (spaceRepo && isSpaceOwnerToken) {
       try {
         const spRes = await fetch(`https://huggingface.co/api/spaces/${spaceRepo}/secrets`, {
           method: "POST",
