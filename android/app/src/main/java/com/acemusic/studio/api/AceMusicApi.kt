@@ -28,6 +28,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -857,8 +858,16 @@ class AceMusicApi(
     // ---- Prompts (Built-in 200 + Saved Mine) ----
 
     suspend fun fetchExamples(): List<ExamplePrompt> {
-        val raw = getJsonString("/examples.json", maxAttempts = 2)
-        val arr = JSONArray(raw)
+        val raw = try {
+            getJsonString("/api/examples", maxAttempts = 1)
+        } catch (_: Exception) {
+            getJsonString("/examples.json", maxAttempts = 1)
+        }.trim()
+        val arr = if (raw.startsWith("{")) {
+            JSONObject(raw).optJSONArray("examples") ?: JSONArray()
+        } else {
+            JSONArray(raw)
+        }
         return buildList {
             for (i in 0 until arr.length()) {
                 val e = arr.optJSONObject(i) ?: continue

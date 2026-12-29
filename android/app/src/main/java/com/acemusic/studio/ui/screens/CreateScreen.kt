@@ -328,6 +328,7 @@ fun CreateScreen(
             GenerationStudioCard(
                 gen = ui.generation,
                 activeDownload = activeDownload,
+                supportsPause = ui.identity?.version?.contains("control-plane") != true,
                 onPause = onPause,
                 onResume = onResume,
                 onStop = onStop,
@@ -405,7 +406,24 @@ fun CreateScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Style & Prompt", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                val combinedLen = draft.caption.trim().length + draft.lyrics.trim().length
+                val countColor = when {
+                    combinedLen > 4096 -> AccentRose
+                    combinedLen > 3400 -> AccentAmber
+                    else -> TextSecondary
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Style & Prompt", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                    Text(
+                        text = "$combinedLen / 4096",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = countColor
+                    )
+                }
                 OutlinedTextField(
                     value = draft.caption,
                     onValueChange = { v -> onUpdateDraft { it.copy(caption = v) } },
@@ -619,18 +637,42 @@ fun CreateScreen(
                 }
 
                 Slider(
-                    value = (draft.durationSeconds ?: 60).toFloat().coerceIn(15f, 600f),
+                    value = (draft.durationSeconds ?: 60).toFloat().coerceIn(15f, 360f),
                     onValueChange = { v ->
-                        val snapped = ((v / 5f).toInt() * 5).coerceIn(15, 600)
+                        val snapped = ((v / 5f).toInt() * 5).coerceIn(15, 360)
                         onUpdateDraft { it.copy(durationSeconds = snapped) }
                     },
-                    valueRange = 15f..600f,
+                    valueRange = 15f..360f,
                     colors = SliderDefaults.colors(
                         thumbColor = AccentViolet,
                         activeTrackColor = AccentViolet,
                         inactiveTrackColor = StudioBorder
                     )
                 )
+
+                // One-tap Quality Recipe presets optimized for ACE Music V1 Flash
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = draft.sampler == "ab3" && draft.steps == "15",
+                        onClick = { onUpdateDraft { it.copy(sampler = "ab3", steps = "15") } },
+                        label = { Text("Balanced (AB3 · 15)") }
+                    )
+                    FilterChip(
+                        selected = draft.sampler == "midpoint" && draft.steps == "16",
+                        onClick = { onUpdateDraft { it.copy(sampler = "midpoint", steps = "16") } },
+                        label = { Text("Master (Midpoint · 16)") }
+                    )
+                    FilterChip(
+                        selected = draft.sampler == "euler16" && draft.steps == "16",
+                        onClick = { onUpdateDraft { it.copy(sampler = "euler16", steps = "16") } },
+                        label = { Text("Quick (Euler · 16)") }
+                    )
+                }
 
                 val estRequiredQuota = remember(draft.durationSeconds, draft.steps, draft.sampler, draft.mode) {
                     estimateZeroGpuRequiredQuota(
@@ -780,8 +822,18 @@ fun CreateScreen(
                         )
 
                         Text("DiT Solver", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("ab3" to "AB3 (Recommended)", "euler16" to "Euler 16", "midpoint" to "Midpoint (HQ)").forEach { (k, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "ab3" to "AB3 (Best)",
+                                "euler16" to "Euler 16",
+                                "midpoint" to "Midpoint (HQ)",
+                                "euler50" to "Euler 50 (Slow)"
+                            ).forEach { (k, label) ->
                                 FilterChip(
                                     selected = draft.sampler == k,
                                     onClick = { onUpdateDraft { it.copy(sampler = k) } },
@@ -794,27 +846,35 @@ fun CreateScreen(
                             OutlinedTextField(
                                 value = draft.steps,
                                 onValueChange = { v -> onUpdateDraft { it.copy(steps = v.filter { c -> c.isDigit() }) } },
-                                label = { Text("Steps") },
+                                label = { Text("Steps (1–64)") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = draft.cfgScale,
-                                onValueChange = { v -> onUpdateDraft { it.copy(cfgScale = v) } },
+                                onValueChange = { v -> onUpdateDraft { it.copy(cfgScale = v.filter { c -> c.isDigit() || c == '.' }) } },
                                 label = { Text("CFG Scale") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
-                                value = draft.redo,
-                                onValueChange = { v -> onUpdateDraft { it.copy(redo = v.filter { c -> c.isDigit() }) } },
-                                label = { Text("Redo") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
-                            )
+                        }
+
+                        Text("Redo Passes (valid: 12, 16, 32)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("" to "Auto", "12" to "12", "16" to "16", "32" to "32").forEach { (valStr, label) ->
+                                FilterChip(
+                                    selected = draft.redo == valStr,
+                                    onClick = { onUpdateDraft { it.copy(redo = valStr) } },
+                                    label = { Text(label) }
+                                )
+                            }
                         }
 
                         Text("LM Music Sampling (optional)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
@@ -1042,6 +1102,7 @@ private fun HealthPill(status: String, latencyMs: Long?, onClick: () -> Unit) {
 private fun GenerationStudioCard(
     gen: GenerationState,
     activeDownload: DownloadTaskState?,
+    supportsPause: Boolean = false,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onStop: () -> Unit,
@@ -1049,6 +1110,17 @@ private fun GenerationStudioCard(
     onDownload: () -> Unit,
     onShare: () -> Unit
 ) {
+    var localElapsed by remember(gen.sessionId) { mutableStateOf(gen.elapsedSeconds.toLong().coerceAtLeast(0L)) }
+    androidx.compose.runtime.LaunchedEffect(gen.sessionId, gen.isActive, gen.elapsedSeconds) {
+        val serverSec = gen.elapsedSeconds.toLong().coerceAtLeast(0L)
+        if (serverSec > localElapsed) localElapsed = serverSec
+        if (gen.isActive) {
+            while (true) {
+                kotlinx.coroutines.delay(1000L)
+                localElapsed += 1L
+            }
+        }
+    }
     val stageColor = when (gen.status) {
         "complete" -> AccentEmerald
         "failed" -> AccentRose
@@ -1188,7 +1260,7 @@ private fun GenerationStudioCard(
             // Telemetry line with live ticking elapsed fallback
             Text(
                 text = buildString {
-                    val shownElapsed = gen.elapsedSeconds.toLong().coerceAtLeast(0L)
+                    val shownElapsed = maxOf(localElapsed, gen.elapsedSeconds.toLong().coerceAtLeast(0L))
                     append("Elapsed ${shownElapsed}s")
                     if (gen.generatedAudioSeconds > 0.0) {
                         append(" · Audio ${String.format("%.1f", gen.generatedAudioSeconds)}s")
@@ -1276,17 +1348,19 @@ private fun GenerationStudioCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (gen.isActive) {
-                    OutlinedButton(onClick = onPause) {
-                        Icon(Icons.Filled.Pause, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Pause")
+                    if (supportsPause) {
+                        OutlinedButton(onClick = onPause) {
+                            Icon(Icons.Filled.Pause, null, Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Pause")
+                        }
                     }
                     OutlinedButton(onClick = onStop) {
                         Icon(Icons.Filled.Stop, null, Modifier.size(16.dp), tint = AccentRose)
                         Spacer(Modifier.width(4.dp))
-                        Text("Stop", color = AccentRose)
+                        Text(if (supportsPause) "Stop" else "Cancel", color = AccentRose)
                     }
-                } else if (gen.status == "paused") {
+                } else if (gen.status == "paused" && supportsPause) {
                     Button(
                         onClick = onResume,
                         colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)

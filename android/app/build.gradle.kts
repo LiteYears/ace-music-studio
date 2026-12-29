@@ -25,8 +25,8 @@ android {
         applicationId = "com.acemusic.studio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.4.1"
+        versionCode = 14
+        versionName = "2.5.0"
 
         buildConfigField("String", "DEFAULT_API_TOKEN", "\"$escapedDefaultApiToken\"")
 

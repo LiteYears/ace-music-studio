@@ -754,8 +754,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startGeneration() {
         val d = _ui.value.draft
-        if (d.caption.isBlank()) {
+        val trimmedCaption = d.caption.trim()
+        val trimmedLyrics = d.lyrics.trim()
+        if (trimmedCaption.isBlank()) {
             emitMessage("Please describe the music you want to generate.")
+            return
+        }
+        if (trimmedCaption.length > 2000) {
+            emitMessage("Style prompt must be 2,000 characters or less (currently ${trimmedCaption.length}).")
+            return
+        }
+        if (trimmedCaption.length + trimmedLyrics.length > 4096) {
+            emitMessage("Prompt + lyrics combined must be 4,096 characters or less (currently ${trimmedCaption.length + trimmedLyrics.length}).")
             return
         }
         val healthStatus = _ui.value.health.status
@@ -774,11 +784,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val isScoreOnly = d.mode == "score_only"
         val wantsAbc = d.mode == "score_audio" || isScoreOnly || !d.coverScore.isNullOrBlank()
+        val validRedo = d.redo.toIntOrNull()?.takeIf { it in setOf(12, 16, 32) }
+        val clampedDuration = d.durationSeconds?.coerceIn(15, 360)?.toDouble()
+        val clampedMaxDuration = d.maxDurationSeconds.toDoubleOrNull()?.coerceIn(15.0, 360.0)
         val request = CreateSongRequest(
-            caption = d.caption.trim(),
-            lyrics = d.lyrics.trim(),
-            duration = d.durationSeconds?.toDouble(),
-            maxDuration = d.maxDurationSeconds.toDoubleOrNull(),
+            caption = trimmedCaption,
+            lyrics = trimmedLyrics,
+            duration = clampedDuration,
+            maxDuration = clampedMaxDuration,
             seed = d.seed.toLongOrNull(),
             abc = if (d.coverScore.isNullOrBlank()) wantsAbc else false,
             music = !isScoreOnly,
@@ -798,7 +811,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sampler = d.sampler,
             steps = (d.steps.toIntOrNull() ?: 15).coerceIn(1, 64),
             cfgScale = d.cfgScale.toDoubleOrNull(),
-            redo = d.redo.toIntOrNull(),
+            redo = validRedo,
             musicSampling = SamplingConfig(
                 temperature = d.musicTemp,
                 topK = d.musicTopK,
