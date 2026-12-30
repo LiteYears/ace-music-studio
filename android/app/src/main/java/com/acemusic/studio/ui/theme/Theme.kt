@@ -17,36 +17,36 @@ import androidx.compose.ui.unit.sp
 // Deep carbon obsidian canvas, layered brushed-graphite surfaces, crisp directional
 // bevel edges, and iconic hardware Signal Coral + VU Gold semantic accents.
 
-val StudioBg = Color(0xFF07070A)              // Deepest matte carbon canvas
-val StudioSurfaceLow = Color(0xFF0D0E13)      // Navigation dock & recessed base
-val StudioSurface = Color(0xFF13141C)         // Primary elevated hardware panel
-val StudioSurfaceHigh = Color(0xFF1B1D27)     // Interactive card / raised control well
-val StudioSurfaceHighest = Color(0xFF252836)  // Highlighted / pressed / dialog surface
+val StudioBg = Color(0xFF08080C)              // Deepest matte carbon canvas
+val StudioSurfaceLow = Color(0xFF0E0F15)      // Navigation dock & recessed base
+val StudioSurface = Color(0xFF151620)         // Primary elevated hardware panel
+val StudioSurfaceHigh = Color(0xFF1D1F2B)     // Interactive card / raised control well
+val StudioSurfaceHighest = Color(0xFF282B3A)  // Highlighted / pressed / dialog surface
 
-val StudioBorder = Color(0xFF242634)          // Crisp 1dp hairline aluminum seam
-val StudioBorderLight = Color(0xFF3A3D52)     // Directional top-edge 3D highlight rim
-val StudioBorderStrong = Color(0xFF474B63)    // Focused / active container border
+val StudioBorder = Color(0xFF272A38)          // Crisp 1dp hairline aluminum seam
+val StudioBorderLight = Color(0xFF3E4259)     // Directional top-edge 3D highlight rim
+val StudioBorderStrong = Color(0xFF4E536E)    // Focused / active container border
 
 // Primary brand & semantic tokens (aliases preserved for compatibility)
-val AccentCoral = Color(0xFFFF5E3A)           // Signal Coral-Orange primary
-val AccentCoralDeep = Color(0xFFD93F22)       // Deep Signal Coral pressed state
-val AccentCoralSoft = Color(0xFFFF8568)       // Soft highlight coral
+val AccentCoral = Color(0xFFFF6340)           // Signal Coral-Orange primary
+val AccentCoralDeep = Color(0xFFE04526)       // Deep Signal Coral pressed state
+val AccentCoralSoft = Color(0xFFFF8E73)       // Soft highlight coral
 val AccentViolet = AccentCoral                // Compatibility alias
 val AccentIndigo = AccentCoralDeep            // Compatibility alias
-val AccentCyan = Color(0xFF9EA5B8)            // Brushed steel telemetry
-val AccentAmber = Color(0xFFF5B83D)           // VU Meter Warm Gold
+val AccentCyan = Color(0xFFA4ACC2)            // Brushed steel telemetry
+val AccentAmber = Color(0xFFF6BE4A)           // VU Meter Warm Gold
 val AccentGold = AccentAmber
-val AccentEmerald = Color(0xFF24C97E)         // Signal Live Emerald
-val AccentTeal = Color(0xFF22B8A6)            // Secondary studio accent
-val AccentRose = Color(0xFFEF4A58)            // Peak Clip Crimson
+val AccentEmerald = Color(0xFF28CF85)         // Signal Live Emerald
+val AccentTeal = Color(0xFF26C2B0)            // Secondary studio accent
+val AccentRose = Color(0xFFF25461)            // Peak Clip Crimson
 
 // Typography hierarchy
-val TextPrimary = Color(0xFFF6F6F9)           // Crisp Studio Chalk
-val TextSecondary = Color(0xFF9496A8)         // Muted Brushed Steel
-val TextTertiary = Color(0xFF626578)          // Subtle metadata / hints
+val TextPrimary = Color(0xFFF7F7FA)           // Crisp Studio Chalk
+val TextSecondary = Color(0xFF9DA0B3)         // Higher-contrast Brushed Steel
+val TextTertiary = Color(0xFF6E7287)          // Subtle metadata / hints
 
 // Subtle glass/highlight overlay helpers
-val GlassHighlightTop = Color(0x1FFFFFFF)
+val GlassHighlightTop = Color(0x22FFFFFF)
 val GlassHighlightClear = Color(0x00FFFFFF)
 val CardShadowTint = Color(0xFF000000)
 

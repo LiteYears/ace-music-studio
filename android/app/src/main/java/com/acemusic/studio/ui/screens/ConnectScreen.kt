@@ -11,9 +11,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,9 +81,22 @@ import com.acemusic.studio.BuildConfig
 import com.acemusic.studio.MainUiState
 import com.acemusic.studio.ui.components.LiveQuotaTrackerCard
 import com.acemusic.studio.ui.components.StatusPillBadge
+import com.acemusic.studio.ui.components.StudioButtonCompactShape
+import com.acemusic.studio.ui.components.StudioButtonContentPadding
+import com.acemusic.studio.ui.components.StudioButtonShape
+import com.acemusic.studio.ui.components.StudioInputShape
 import com.acemusic.studio.ui.components.StudioPanel
 import com.acemusic.studio.ui.components.StudioSectionHeader
 import com.acemusic.studio.ui.components.StudioSegmentedControl
+import com.acemusic.studio.ui.components.studioButtonElevation
+import com.acemusic.studio.ui.components.studioCircularIconButtonSurface
+import com.acemusic.studio.ui.components.studioFilledButtonBorder
+import com.acemusic.studio.ui.components.studioIconButtonColors
+import com.acemusic.studio.ui.components.studioInputFocusRing
+import com.acemusic.studio.ui.components.studioInteractiveBorder
+import com.acemusic.studio.ui.components.studioOutlinedButtonColors
+import com.acemusic.studio.ui.components.studioPrimaryButtonColors
+import com.acemusic.studio.ui.components.studioTextButtonColors
 import com.acemusic.studio.ui.components.studioTextFieldColors
 import com.acemusic.studio.ui.theme.AccentAmber
 import com.acemusic.studio.ui.theme.AccentCoral
@@ -143,16 +158,20 @@ fun ConnectScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 128.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(top = 16.dp, bottom = 140.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = "Connect",
                     style = MaterialTheme.typography.headlineSmall,
@@ -223,15 +242,20 @@ fun ConnectScreen(
                         )
                     }
                 }
+                val diagRefreshInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = { onSaveAndConnect(urlInput, tokenInput) },
+                    interactionSource = diagRefreshInteraction,
+                    colors = studioIconButtonColors(contentColor = TextPrimary),
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(CircleShape)
-                        .background(StudioSurfaceHigh)
-                        .border(0.75.dp, StudioBorder, CircleShape)
+                        .studioCircularIconButtonSurface(
+                            interactionSource = diagRefreshInteraction,
+                            accent = statusColor,
+                            shadowElevation = 4.dp
+                        )
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh", modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -268,14 +292,25 @@ fun ConnectScreen(
             }
 
             if (ui.health.status == "cold" || ui.serverInfo?.canInitialize == true) {
+                val wakeInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = onWakeServer,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.45f))
+                    interactionSource = wakeInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioOutlinedButtonColors(
+                        contentColor = TextPrimary,
+                        containerColor = AccentAmber.copy(alpha = 0.10f)
+                    ),
+                    border = studioInteractiveBorder(
+                        accent = AccentAmber,
+                        interactionSource = wakeInteraction,
+                        defaultAlpha = 0.50f
+                    ),
+                    contentPadding = StudioButtonContentPadding
                 ) {
                     Icon(Icons.Filled.Bolt, null, modifier = Modifier.size(16.dp), tint = AccentAmber)
                     Spacer(Modifier.width(6.dp))
-                    Text("Wake Models", color = TextPrimary)
+                    Text("Wake Models", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -330,19 +365,39 @@ fun ConnectScreen(
                 icon = Icons.Filled.SettingsEthernet,
                 iconTint = AccentCoral
             )
+            val urlInteraction = remember { MutableInteractionSource() }
             OutlinedTextField(
                 value = urlInput,
                 onValueChange = { urlInput = it },
-                placeholder = { Text("https://ace-music-control-plane.acemusic-guesmia.workers.dev") },
+                interactionSource = urlInteraction,
+                placeholder = {
+                    Text(
+                        "https://ace-music-control-plane.acemusic-guesmia.workers.dev",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 singleLine = true,
                 trailingIcon = {
-                    IconButton(onClick = { clipboard.getText()?.text?.let { urlInput = it.trim() } }) {
-                        Icon(Icons.Filled.ContentPaste, contentDescription = "Paste", tint = AccentCoral)
+                    IconButton(
+                        onClick = { clipboard.getText()?.text?.let { urlInput = it.trim() } },
+                        colors = studioIconButtonColors(contentColor = AccentCoral)
+                    ) {
+                        Icon(Icons.Filled.ContentPaste, contentDescription = "Paste")
                     }
                 },
-                shape = RoundedCornerShape(13.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = studioTextFieldColors()
+                shape = StudioInputShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .studioInputFocusRing(
+                        interactionSource = urlInteraction,
+                        cornerRadius = 14.dp,
+                        hasLabel = false
+                    ),
+                colors = studioTextFieldColors(
+                    isFilled = urlInput.isNotBlank(),
+                    interactionSource = urlInteraction
+                )
             )
 
             if (ui.recentUrls.isNotEmpty()) {
@@ -370,38 +425,58 @@ fun ConnectScreen(
                 }
             }
 
+            val tokenInteraction = remember { MutableInteractionSource() }
             OutlinedTextField(
                 value = tokenInput,
                 onValueChange = { tokenInput = it },
+                interactionSource = tokenInteraction,
                 label = { Text("Bearer Token (required for cloud)") },
                 singleLine = true,
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     Row {
-                        IconButton(onClick = { clipboard.getText()?.text?.let { tokenInput = it.trim() } }) {
-                            Icon(Icons.Filled.ContentPaste, contentDescription = "Paste token", tint = AccentCoral)
+                        IconButton(
+                            onClick = { clipboard.getText()?.text?.let { tokenInput = it.trim() } },
+                            colors = studioIconButtonColors(contentColor = AccentCoral)
+                        ) {
+                            Icon(Icons.Filled.ContentPaste, contentDescription = "Paste token")
                         }
-                        IconButton(onClick = { showToken = !showToken }) {
+                        IconButton(
+                            onClick = { showToken = !showToken },
+                            colors = studioIconButtonColors(contentColor = TextSecondary)
+                        ) {
                             Icon(
                                 if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = "Toggle token visibility",
-                                tint = TextSecondary
+                                contentDescription = "Toggle token visibility"
                             )
                         }
                     }
                 },
-                shape = RoundedCornerShape(13.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = studioTextFieldColors()
+                shape = StudioInputShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .studioInputFocusRing(
+                        interactionSource = tokenInteraction,
+                        cornerRadius = 14.dp,
+                        hasLabel = true
+                    ),
+                colors = studioTextFieldColors(
+                    isFilled = tokenInput.isNotBlank(),
+                    interactionSource = tokenInteraction
+                )
             )
 
+            val saveConnectInteraction = remember { MutableInteractionSource() }
             Button(
                 onClick = { onSaveAndConnect(urlInput, tokenInput) },
+                interactionSource = saveConnectInteraction,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
+                shape = StudioButtonShape,
+                colors = studioPrimaryButtonColors(),
+                elevation = studioButtonElevation(defaultElevation = 6.dp),
+                border = studioFilledButtonBorder(interactionSource = saveConnectInteraction)
             ) {
                 if (ui.health.status == "connecting") {
                     CircularProgressIndicator(
@@ -486,44 +561,75 @@ fun ConnectScreen(
                         )
                     }
                 )
+                val hfInputInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = hfTokenInput,
                     onValueChange = { hfTokenInput = it },
+                    interactionSource = hfInputInteraction,
                     label = { Text("New HF Token (hf_...)") },
                     singleLine = true,
                     visualTransformation = if (showHfToken) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         Row {
-                            IconButton(onClick = { clipboard.getText()?.text?.let { hfTokenInput = it.trim() } }) {
-                                Icon(Icons.Filled.ContentPaste, contentDescription = "Paste HF token", tint = AccentCoral)
+                            IconButton(
+                                onClick = { clipboard.getText()?.text?.let { hfTokenInput = it.trim() } },
+                                colors = studioIconButtonColors(contentColor = AccentCoral)
+                            ) {
+                                Icon(Icons.Filled.ContentPaste, contentDescription = "Paste HF token")
                             }
-                            IconButton(onClick = { showHfToken = !showHfToken }) {
+                            IconButton(
+                                onClick = { showHfToken = !showHfToken },
+                                colors = studioIconButtonColors(contentColor = TextSecondary)
+                            ) {
                                 Icon(
                                     if (showHfToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = "Toggle HF token visibility",
-                                    tint = TextSecondary
+                                    contentDescription = "Toggle HF token visibility"
                                 )
                             }
                         }
                     },
-                    shape = RoundedCornerShape(13.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors()
+                    shape = StudioInputShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = hfInputInteraction,
+                            cornerRadius = 14.dp,
+                            hasLabel = true
+                        ),
+                    colors = studioTextFieldColors(
+                        isFilled = hfTokenInput.isNotBlank(),
+                        interactionSource = hfInputInteraction
+                    )
                 )
+                val hfBtnEnabled = !ui.hfTokenUpdating && hfTokenInput.trim().startsWith("hf_")
+                val hfBtnInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = {
                         onUpdateHfToken(hfTokenInput)
                         hfTokenInput = ""
                     },
-                    enabled = !ui.hfTokenUpdating && hfTokenInput.trim().startsWith("hf_"),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(13.dp)
+                    enabled = hfBtnEnabled,
+                    interactionSource = hfBtnInteraction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = StudioButtonShape,
+                    colors = studioOutlinedButtonColors(
+                        contentColor = TextPrimary,
+                        containerColor = AccentCoral.copy(alpha = 0.08f)
+                    ),
+                    border = studioInteractiveBorder(
+                        enabled = hfBtnEnabled,
+                        accent = AccentCoral,
+                        interactionSource = hfBtnInteraction,
+                        defaultAlpha = 0.48f
+                    )
                 ) {
                     if (ui.hfTokenUpdating) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AccentCoral)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text("Validate & Update HF Token", color = TextPrimary)
+                    Text("Validate & Update HF Token", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -536,11 +642,17 @@ fun ConnectScreen(
                 icon = Icons.Filled.Terminal,
                 iconTint = AccentAmber,
                 trailing = {
-                    TextButton(onClick = {
-                        showLogs = !showLogs
-                        if (showLogs && ui.serverLogs.isEmpty()) onRefreshLogs(ui.logsErrorsOnly)
-                    }) {
-                        Text(if (showLogs) "Hide" else "Inspect", color = AccentCoral, fontWeight = FontWeight.SemiBold)
+                    TextButton(
+                        onClick = {
+                            showLogs = !showLogs
+                            if (showLogs && ui.serverLogs.isEmpty()) onRefreshLogs(ui.logsErrorsOnly)
+                        },
+                        shape = StudioButtonCompactShape,
+                        colors = studioTextButtonColors(AccentCoral),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text(if (showLogs) "Hide" else "Inspect", fontWeight = FontWeight.SemiBold)
                     }
                 }
             )
@@ -550,26 +662,49 @@ fun ConnectScreen(
                 enter = expandVertically(tween(220)) + fadeIn(),
                 exit = shrinkVertically(tween(180)) + fadeOut()
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         FilterChip(
                             selected = ui.logsErrorsOnly,
                             onClick = { onRefreshLogs(!ui.logsErrorsOnly) },
                             label = { Text("Errors only") }
                         )
-                        OutlinedButton(onClick = { onRefreshLogs(ui.logsErrorsOnly) }) {
-                            Text("Refresh", color = TextPrimary)
+                        val refreshLogsInteraction = remember { MutableInteractionSource() }
+                        OutlinedButton(
+                            onClick = { onRefreshLogs(ui.logsErrorsOnly) },
+                            interactionSource = refreshLogsInteraction,
+                            shape = StudioButtonShape,
+                            colors = studioOutlinedButtonColors(contentColor = TextPrimary),
+                            border = studioInteractiveBorder(interactionSource = refreshLogsInteraction),
+                            contentPadding = StudioButtonContentPadding
+                        ) {
+                            Text("Refresh", fontWeight = FontWeight.SemiBold)
                         }
                         if (ui.serverLogs.isNotEmpty()) {
-                            OutlinedButton(onClick = {
-                                val text = ui.serverLogs.joinToString("\n") { it.text }
-                                clipboard.setText(AnnotatedString(text))
-                            }) {
-                                Text("Copy", color = AccentCoral)
+                            val copyLogsInteraction = remember { MutableInteractionSource() }
+                            OutlinedButton(
+                                onClick = {
+                                    val text = ui.serverLogs.joinToString("\n") { it.text }
+                                    clipboard.setText(AnnotatedString(text))
+                                },
+                                interactionSource = copyLogsInteraction,
+                                shape = StudioButtonShape,
+                                colors = studioOutlinedButtonColors(
+                                    contentColor = AccentCoral,
+                                    containerColor = AccentCoral.copy(alpha = 0.08f)
+                                ),
+                                border = studioInteractiveBorder(
+                                    accent = AccentCoral,
+                                    interactionSource = copyLogsInteraction,
+                                    defaultAlpha = 0.45f
+                                ),
+                                contentPadding = StudioButtonContentPadding
+                            ) {
+                                Text("Copy", fontWeight = FontWeight.SemiBold)
                             }
                         }
                         if (ui.logsLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AccentCoral)
                         }
                     }
                     Column(
@@ -578,8 +713,8 @@ fun ConnectScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(StudioBg)
                             .border(0.75.dp, StudioBorder, RoundedCornerShape(12.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (ui.serverLogs.isEmpty()) {
                             Text("No logs yet. Tap Refresh after connecting.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
@@ -627,7 +762,7 @@ private fun InfoPill(text: String) {
             text = text,
             color = TextSecondary,
             style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }
 }
@@ -644,7 +779,12 @@ private fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
         }

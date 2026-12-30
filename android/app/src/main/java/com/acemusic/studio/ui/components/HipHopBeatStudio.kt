@@ -14,11 +14,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +55,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -145,6 +152,7 @@ fun HipHopBeatStudioDeck(
     StudioPanel(
         modifier = modifier.animateContentSize(animationSpec = tween(280)),
         contentPadding = 0.dp,
+        verticalSpacing = 0.dp,
         shadowElevation = 10.dp,
         glowColor = AccentCoral.copy(alpha = 0.32f)
     ) {
@@ -152,7 +160,7 @@ fun HipHopBeatStudioDeck(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp)
+                .height(104.dp)
                 .clickable { expanded = !expanded }
         ) {
             Image(
@@ -177,11 +185,16 @@ fun HipHopBeatStudioDeck(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -213,15 +226,27 @@ fun HipHopBeatStudioDeck(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val shuffleIconInteraction = remember { MutableInteractionSource() }
+                    val shuffleIconBorder = studioInteractiveBorder(
+                        enabled = true,
+                        accent = AccentAmber,
+                        interactionSource = shuffleIconInteraction,
+                        defaultAlpha = 0.52f
+                    )
                     Surface(
                         shape = CircleShape,
-                        color = StudioSurfaceHigh.copy(alpha = 0.85f),
-                        border = BorderStroke(0.75.dp, AccentAmber.copy(alpha = 0.45f)),
+                        color = StudioSurfaceHigh.copy(alpha = 0.90f),
+                        border = shuffleIconBorder,
+                        shadowElevation = 4.dp,
                         modifier = Modifier
                             .size(36.dp)
-                            .clickable {
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = shuffleIconInteraction,
+                                indication = ripple(color = AccentAmber.copy(alpha = 0.28f))
+                            ) {
                                 val (cap, bpm) = HipHopStudioData.shuffleRecipe()
                                 onShuffleRecipe(cap, bpm)
                             }
@@ -237,8 +262,9 @@ fun HipHopBeatStudioDeck(
                     }
                     Surface(
                         shape = CircleShape,
-                        color = StudioSurfaceHigh.copy(alpha = 0.85f),
-                        border = BorderStroke(0.75.dp, StudioBorderLight.copy(alpha = 0.5f)),
+                        color = StudioSurfaceHigh.copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, StudioBorderLight.copy(alpha = 0.58f)),
+                        shadowElevation = 3.dp,
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -262,12 +288,9 @@ fun HipHopBeatStudioDeck(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Spacer(Modifier.height(2.dp))
-
                 // Mode Switch: Building Blocks vs Curated Recipes
                 StudioSegmentedControl(
                     options = listOf(
@@ -280,32 +303,47 @@ fun HipHopBeatStudioDeck(
                 )
 
                 // Search bar
+                val searchInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    interactionSource = searchInteraction,
                     placeholder = {
                         Text(
                             if (deckMode == "blocks") "Search 808, boom bap, Rhodes, vinyl, drill..."
                             else "Search preset, mood, subgenre...",
-                            color = TextTertiary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     },
                     leadingIcon = {
-                        Icon(Icons.Filled.Search, null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Search, null, modifier = Modifier.size(18.dp))
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Filled.Close, "Clear search", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                colors = studioIconButtonColors(contentColor = TextSecondary),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Filled.Close, "Clear search", modifier = Modifier.size(16.dp))
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(13.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors(container = StudioSurfaceLow)
+                    shape = StudioSearchFieldShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = searchInteraction,
+                            cornerRadius = 15.dp,
+                            hasLabel = false
+                        ),
+                    colors = studioTextFieldColors(
+                        container = StudioSurfaceLow,
+                        isFilled = searchQuery.isNotBlank(),
+                        interactionSource = searchInteraction
+                    )
                 )
 
                 if (deckMode == "blocks") {
@@ -359,7 +397,7 @@ fun HipHopBeatStudioDeck(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CategoryChip(
                             label = "All",
@@ -385,7 +423,7 @@ fun HipHopBeatStudioDeck(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 18.dp),
+                                .padding(vertical = 20.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -397,8 +435,8 @@ fun HipHopBeatStudioDeck(
                     } else {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             visibleBlocks.forEach { block ->
                                 val active = HipHopStudioData.isBlockActive(currentCaption, block)
@@ -465,12 +503,15 @@ fun HipHopBeatStudioDeck(
                         if (filteredBlocks.size > visibleBlocks.size) {
                             TextButton(
                                 onClick = { selectedCategory = BeatBlockCategory.SUBGENRE },
+                                shape = StudioButtonCompactShape,
+                                colors = studioTextButtonColors(AccentAmber),
+                                contentPadding = StudioTextButtonContentPadding,
                                 modifier = Modifier.align(Alignment.CenterHorizontally)
                             ) {
                                 Text(
                                     "Pick a category or search to browse all ${filteredBlocks.size} blocks",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AccentAmber
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -482,18 +523,30 @@ fun HipHopBeatStudioDeck(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val randomRecipeInteraction = remember { MutableInteractionSource() }
                         OutlinedButton(
                             onClick = {
                                 val (cap, bpm) = HipHopStudioData.shuffleRecipe()
                                 onShuffleRecipe(cap, bpm)
                             },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.45f)),
+                            interactionSource = randomRecipeInteraction,
+                            shape = StudioButtonShape,
+                            colors = studioOutlinedButtonColors(
+                                contentColor = TextPrimary,
+                                containerColor = AccentAmber.copy(alpha = 0.08f)
+                            ),
+                            border = studioInteractiveBorder(
+                                enabled = true,
+                                accent = AccentAmber,
+                                interactionSource = randomRecipeInteraction,
+                                defaultAlpha = 0.50f
+                            ),
+                            contentPadding = StudioButtonContentPadding,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Casino, null, tint = AccentAmber, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Random Hip-Hop Recipe", color = TextPrimary, maxLines = 1)
+                            Text("Random Hip-Hop Recipe", fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
                 } else {
@@ -512,11 +565,11 @@ fun HipHopBeatStudioDeck(
                             )
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             filteredPresets.chunked(2).forEach { pair ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     pair.forEach { preset ->
                                         BeatPresetTile(
@@ -556,7 +609,7 @@ private fun CategoryChip(
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) TextPrimary else TextSecondary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         )
     }
 }
@@ -589,9 +642,9 @@ private fun BeatPresetTile(
                 )
                 .border(0.9.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(15.dp))
                 .clickable(onClick = onClick)
-                .padding(11.dp)
+                .padding(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -604,7 +657,9 @@ private fun BeatPresetTile(
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
                     )
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
@@ -629,7 +684,7 @@ private fun BeatPresetTile(
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MiniMetaPill("${preset.bpm} BPM")
@@ -646,7 +701,7 @@ private fun MiniMetaPill(text: String) {
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .background(StudioSurfaceHighest.copy(alpha = 0.8f))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
@@ -662,9 +717,9 @@ private fun categoryAccent(cat: BeatBlockCategory): Color = when (cat) {
     BeatBlockCategory.DRUMS -> AccentAmber
     BeatBlockCategory.BASS -> AccentRose
     BeatBlockCategory.INSTRUMENT -> AccentEmerald
-    BeatBlockCategory.COMBO -> Color(0xFFFF8F66)
-    BeatBlockCategory.EFFECT -> Color(0xFF7CA7FF)
-    BeatBlockCategory.MIX -> Color(0xFFB5BACF)
-    BeatBlockCategory.MOOD -> Color(0xFFE58CFF)
-    BeatBlockCategory.KEYWORD -> Color(0xFF4CD4C0)
+    BeatBlockCategory.COMBO -> Color(0xFFFF9676)
+    BeatBlockCategory.EFFECT -> Color(0xFF7CA7F5)
+    BeatBlockCategory.MIX -> Color(0xFFAAB2C9)
+    BeatBlockCategory.MOOD -> Color(0xFFD68CE8)
+    BeatBlockCategory.KEYWORD -> Color(0xFF42CFC0)
 }

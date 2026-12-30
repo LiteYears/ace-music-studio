@@ -17,11 +17,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,16 +35,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonElevation
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
@@ -63,6 +74,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import com.acemusic.studio.ui.theme.AccentAmber
 import com.acemusic.studio.ui.theme.AccentCoral
 import com.acemusic.studio.ui.theme.AccentCoralDeep
+import com.acemusic.studio.ui.theme.AccentCoralSoft
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
 import com.acemusic.studio.ui.theme.GlassHighlightClear
@@ -104,21 +117,28 @@ fun StudioPanel(
     glowColor: Color? = null,
     onClick: (() -> Unit)? = null,
     contentPadding: Dp = 16.dp,
+    verticalSpacing: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && pressed) 0.985f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.72f),
+        targetValue = if (onClick != null && pressed) 0.986f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.78f),
         label = "panelScale"
+    )
+    val animatedTopHighlight by animateColorAsState(
+        targetValue = if (onClick != null && pressed) (glowColor ?: AccentCoral).copy(alpha = 0.62f)
+        else (glowColor?.copy(alpha = 0.48f) ?: topHighlight),
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "panelTopHighlight"
     )
 
     val gradientBg = remember(containerColor, glowColor) {
         if (glowColor != null) {
             Brush.verticalGradient(
                 colors = listOf(
-                    glowColor.copy(alpha = 0.14f),
+                    glowColor.copy(alpha = 0.13f),
                     containerColor,
                     containerColor
                 )
@@ -126,19 +146,19 @@ fun StudioPanel(
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.035f),
+                    Color.White.copy(alpha = 0.04f),
                     Color.Transparent
                 )
             )
         }
     }
 
-    val borderBrush = remember(topHighlight, borderColor, glowColor) {
+    val borderBrush = remember(animatedTopHighlight, borderColor) {
         Brush.verticalGradient(
             colors = listOf(
-                glowColor?.copy(alpha = 0.50f) ?: topHighlight,
+                animatedTopHighlight,
                 borderColor,
-                borderColor.copy(alpha = 0.75f)
+                borderColor.copy(alpha = 0.78f)
             )
         )
     }
@@ -173,7 +193,7 @@ fun StudioPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(contentPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             content = content
         )
     }
@@ -194,7 +214,7 @@ fun StudioPressable(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (enabled && pressed) scalePressed else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.65f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.72f),
         label = "pressScale"
     )
     Box(
@@ -207,28 +227,331 @@ fun StudioPressable(
     }
 }
 
+// ── Shared Obsidian Hardware Text Input Styling Tokens & Helpers ─────────────
+
+val StudioInputShape: Shape = RoundedCornerShape(14.dp)
+val StudioTextAreaShape: Shape = RoundedCornerShape(16.dp)
+val StudioSearchFieldShape: Shape = RoundedCornerShape(15.dp)
+
 /**
- * Unified Material 3 OutlinedTextField color palette for the obsidian hardware aesthetic.
+ * Unified Material 3 OutlinedTextField color palette for the obsidian hardware aesthetic,
+ * with distinct focused, hovered, filled, unfocused, error, and disabled states plus
+ * theme-matched text selection handles.
  */
 @Composable
 fun studioTextFieldColors(
     focusedBorder: Color = AccentCoral,
-    container: Color = StudioSurfaceLow
-): TextFieldColors = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = focusedBorder,
-    unfocusedBorderColor = StudioBorder,
-    disabledBorderColor = StudioBorder.copy(alpha = 0.5f),
-    focusedContainerColor = container,
-    unfocusedContainerColor = container,
-    disabledContainerColor = container.copy(alpha = 0.5f),
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary,
-    focusedLabelColor = focusedBorder,
-    unfocusedLabelColor = TextSecondary,
-    cursorColor = focusedBorder,
-    focusedPlaceholderColor = TextTertiary,
-    unfocusedPlaceholderColor = TextTertiary
+    container: Color = StudioSurfaceLow,
+    isFilled: Boolean = false,
+    interactionSource: MutableInteractionSource? = null
+): TextFieldColors {
+    val hovered = interactionSource?.collectIsHoveredAsState()?.value ?: false
+    val pressed = interactionSource?.collectIsPressedAsState()?.value ?: false
+
+    val unfocusedBorderTarget = when {
+        pressed -> focusedBorder.copy(alpha = 0.65f)
+        hovered -> StudioBorderStrong
+        isFilled -> StudioBorderLight.copy(alpha = 0.62f)
+        else -> StudioBorder
+    }
+    val unfocusedBorder by animateColorAsState(
+        targetValue = unfocusedBorderTarget,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "fieldUnfocusedBorder"
+    )
+
+    val unfocusedContainerTarget = when {
+        hovered || pressed -> lerp(container, StudioSurfaceHigh, 0.30f)
+        isFilled -> lerp(container, StudioSurfaceHigh, 0.14f)
+        else -> container
+    }
+    val unfocusedContainer by animateColorAsState(
+        targetValue = unfocusedContainerTarget,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "fieldUnfocusedContainer"
+    )
+
+    val focusedContainer = lerp(container, StudioSurfaceHigh, 0.42f)
+
+    return OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = focusedBorder,
+        unfocusedBorderColor = unfocusedBorder,
+        disabledBorderColor = StudioBorder.copy(alpha = 0.38f),
+        errorBorderColor = AccentRose,
+        focusedContainerColor = focusedContainer,
+        unfocusedContainerColor = unfocusedContainer,
+        disabledContainerColor = StudioBg.copy(alpha = 0.55f),
+        errorContainerColor = AccentRose.copy(alpha = 0.06f),
+        focusedTextColor = TextPrimary,
+        unfocusedTextColor = TextPrimary,
+        disabledTextColor = TextTertiary.copy(alpha = 0.72f),
+        errorTextColor = TextPrimary,
+        focusedLabelColor = focusedBorder,
+        unfocusedLabelColor = if (isFilled) TextPrimary.copy(alpha = 0.76f) else TextSecondary,
+        disabledLabelColor = TextTertiary.copy(alpha = 0.52f),
+        errorLabelColor = AccentRose,
+        cursorColor = focusedBorder,
+        errorCursorColor = AccentRose,
+        focusedPlaceholderColor = TextTertiary.copy(alpha = 0.75f),
+        unfocusedPlaceholderColor = TextTertiary,
+        disabledPlaceholderColor = TextTertiary.copy(alpha = 0.45f),
+        focusedLeadingIconColor = focusedBorder,
+        unfocusedLeadingIconColor = if (isFilled) TextPrimary.copy(alpha = 0.78f) else TextSecondary,
+        disabledLeadingIconColor = TextTertiary.copy(alpha = 0.45f),
+        errorLeadingIconColor = AccentRose,
+        focusedTrailingIconColor = TextPrimary,
+        unfocusedTrailingIconColor = TextSecondary,
+        disabledTrailingIconColor = TextTertiary.copy(alpha = 0.45f),
+        selectionColors = TextSelectionColors(
+            handleColor = focusedBorder,
+            backgroundColor = focusedBorder.copy(alpha = 0.28f)
+        )
+    )
+}
+
+/**
+ * Subtle outer ambient halo aligned to Material 3 OutlinedTextField's outline bounds
+ * (automatically accounting for the 8.dp floating label inset when [hasLabel] is true).
+ */
+@Composable
+fun Modifier.studioInputFocusRing(
+    interactionSource: MutableInteractionSource,
+    accent: Color = AccentCoral,
+    cornerRadius: Dp = 14.dp,
+    hasLabel: Boolean = false,
+    enabled: Boolean = true
+): Modifier {
+    val focused by interactionSource.collectIsFocusedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
+
+    val haloAlpha by animateFloatAsState(
+        targetValue = when {
+            !enabled -> 0f
+            focused -> 0.22f
+            hovered -> 0.10f
+            else -> 0f
+        },
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "inputHaloAlpha"
+    )
+    val haloColor = if (focused) accent else StudioBorderLight
+
+    return this.drawBehind {
+        if (haloAlpha > 0.005f) {
+            val topInset = if (hasLabel) 8.dp.toPx() else 0f
+            val strokePx = 3.5.dp.toPx()
+            val expand = 1.dp.toPx()
+            val radius = (cornerRadius.toPx() + expand).coerceAtLeast(0f)
+            drawRoundRect(
+                color = haloColor.copy(alpha = haloAlpha),
+                topLeft = Offset(-expand, topInset - expand),
+                size = Size(size.width + expand * 2f, (size.height - topInset) + expand * 2f),
+                cornerRadius = CornerRadius(radius, radius),
+                style = Stroke(width = strokePx)
+            )
+        }
+    }
+}
+
+// ── Shared Obsidian Hardware Button Styling Tokens & Helpers ─────────────────
+
+val StudioButtonShape: Shape = RoundedCornerShape(12.dp)
+val StudioButtonCompactShape: Shape = RoundedCornerShape(10.dp)
+val StudioCtaShape: Shape = RoundedCornerShape(18.dp)
+
+val StudioButtonContentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+val StudioTextButtonContentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+
+@Composable
+fun studioButtonElevation(
+    defaultElevation: Dp = 4.dp,
+    pressedElevation: Dp = 1.dp,
+    focusedElevation: Dp = 6.dp,
+    hoveredElevation: Dp = 6.dp
+): ButtonElevation = ButtonDefaults.buttonElevation(
+    defaultElevation = defaultElevation,
+    pressedElevation = pressedElevation,
+    focusedElevation = focusedElevation,
+    hoveredElevation = hoveredElevation,
+    disabledElevation = 0.dp
 )
+
+@Composable
+fun studioPrimaryButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = AccentCoral,
+    contentColor = Color.White,
+    disabledContainerColor = StudioSurfaceHighest.copy(alpha = 0.55f),
+    disabledContentColor = TextTertiary
+)
+
+@Composable
+fun studioSuccessButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = AccentEmerald,
+    contentColor = Color(0xFF032111),
+    disabledContainerColor = StudioSurfaceHighest.copy(alpha = 0.55f),
+    disabledContentColor = TextTertiary
+)
+
+@Composable
+fun studioDangerButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = AccentRose,
+    contentColor = Color.White,
+    disabledContainerColor = StudioSurfaceHighest.copy(alpha = 0.55f),
+    disabledContentColor = TextTertiary
+)
+
+@Composable
+fun studioOutlinedButtonColors(
+    contentColor: Color = TextPrimary,
+    containerColor: Color = StudioSurfaceHigh.copy(alpha = 0.50f)
+): ButtonColors = ButtonDefaults.outlinedButtonColors(
+    containerColor = containerColor,
+    contentColor = contentColor,
+    disabledContainerColor = StudioSurfaceLow.copy(alpha = 0.40f),
+    disabledContentColor = TextTertiary.copy(alpha = 0.72f)
+)
+
+@Composable
+fun studioTextButtonColors(
+    contentColor: Color = AccentCoral
+): ButtonColors = ButtonDefaults.textButtonColors(
+    containerColor = Color.Transparent,
+    contentColor = contentColor,
+    disabledContainerColor = Color.Transparent,
+    disabledContentColor = TextTertiary.copy(alpha = 0.55f)
+)
+
+@Composable
+fun studioIconButtonColors(
+    contentColor: Color = TextPrimary,
+    containerColor: Color = Color.Transparent,
+    disabledContentColor: Color = TextTertiary.copy(alpha = 0.42f),
+    disabledContainerColor: Color = if (containerColor == Color.Transparent) Color.Transparent else StudioSurfaceLow.copy(alpha = 0.40f)
+): IconButtonColors = IconButtonDefaults.iconButtonColors(
+    containerColor = containerColor,
+    contentColor = contentColor,
+    disabledContainerColor = disabledContainerColor,
+    disabledContentColor = disabledContentColor
+)
+
+/**
+ * Reactive button border reflecting enabled, pressed, hovered, focused, and disabled states.
+ */
+@Composable
+fun studioInteractiveBorder(
+    enabled: Boolean = true,
+    accent: Color? = null,
+    interactionSource: MutableInteractionSource? = null,
+    defaultAlpha: Float = 0.46f
+): BorderStroke {
+    val pressed = interactionSource?.collectIsPressedAsState()?.value ?: false
+    val hovered = interactionSource?.collectIsHoveredAsState()?.value ?: false
+    val focused = interactionSource?.collectIsFocusedAsState()?.value ?: false
+
+    val targetColor = when {
+        !enabled -> StudioBorder.copy(alpha = 0.45f)
+        pressed || focused -> (accent ?: AccentCoral).copy(alpha = 0.90f)
+        hovered -> (accent ?: StudioBorderStrong).copy(alpha = 0.80f)
+        accent != null -> accent.copy(alpha = defaultAlpha)
+        else -> StudioBorderLight.copy(alpha = 0.65f)
+    }
+    val borderColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "buttonBorderColor"
+    )
+    val width = if (enabled && (pressed || focused)) 1.25.dp else 1.dp
+    return BorderStroke(width, borderColor)
+}
+
+/**
+ * Raised circular studio icon button modifier with reactive border & soft depth shadow.
+ */
+@Composable
+fun Modifier.studioCircularIconButtonSurface(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    accent: Color? = null,
+    containerColor: Color = StudioSurfaceHigh,
+    shadowElevation: Dp = 4.dp
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
+
+    val borderStroke = studioInteractiveBorder(
+        enabled = enabled,
+        accent = accent,
+        interactionSource = interactionSource,
+        defaultAlpha = 0.50f
+    )
+    val bg by animateColorAsState(
+        targetValue = when {
+            !enabled -> StudioSurfaceLow.copy(alpha = 0.55f)
+            pressed -> (accent ?: AccentCoral).copy(alpha = 0.22f)
+            hovered || focused -> StudioSurfaceHighest
+            else -> containerColor
+        },
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "iconBtnBg"
+    )
+    val elev = if (enabled && !pressed) shadowElevation else 0.dp
+    return this
+        .shadow(
+            elevation = elev,
+            shape = CircleShape,
+            ambientColor = Color.Black,
+            spotColor = if (enabled && (hovered || focused) && accent != null) accent.copy(alpha = 0.35f) else Color.Black
+        )
+        .clip(CircleShape)
+        .background(bg)
+        .border(borderStroke, CircleShape)
+}
+
+/**
+ * Subtle solid-gradient fill helper for primary filled buttons using interaction feedback.
+ */
+@Composable
+fun studioPrimaryGradientColors(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true
+): List<Color> {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val hovered by interactionSource.collectIsHoveredAsState()
+    return when {
+        !enabled -> listOf(StudioSurfaceHighest.copy(alpha = 0.55f), StudioSurfaceHigh.copy(alpha = 0.55f))
+        pressed -> listOf(AccentCoralDeep, AccentCoralDeep)
+        hovered -> listOf(AccentCoralSoft, AccentCoral, AccentAmber.copy(alpha = 0.92f))
+        else -> listOf(AccentCoral, AccentCoralDeep, AccentAmber.copy(alpha = 0.88f))
+    }
+}
+
+/**
+ * Subtle interactive border for filled primary buttons (adds crisp top-edge gleam on hover/focus/press).
+ */
+@Composable
+fun studioFilledButtonBorder(
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null
+): BorderStroke {
+    val pressed = interactionSource?.collectIsPressedAsState()?.value ?: false
+    val hovered = interactionSource?.collectIsHoveredAsState()?.value ?: false
+    val focused = interactionSource?.collectIsFocusedAsState()?.value ?: false
+
+    val targetColor = when {
+        !enabled -> StudioBorder.copy(alpha = 0.40f)
+        focused -> Color.White.copy(alpha = 0.65f)
+        pressed -> Color.White.copy(alpha = 0.16f)
+        hovered -> Color.White.copy(alpha = 0.42f)
+        else -> Color.White.copy(alpha = 0.24f)
+    }
+    val color by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "filledBtnBorder"
+    )
+    return BorderStroke(if (enabled && focused) 1.5.dp else 1.dp, color)
+}
 
 /**
  * Section header with optional tonal icon badge and trailing control.
@@ -249,12 +572,14 @@ fun StudioSectionHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = if (trailing != null) 10.dp else 0.dp)
         ) {
             if (icon != null) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(32.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(iconTint.copy(alpha = 0.14f))
                         .border(0.75.dp, iconTint.copy(alpha = 0.28f), RoundedCornerShape(9.dp)),
@@ -268,7 +593,7 @@ fun StudioSectionHeader(
                     )
                 }
             }
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
@@ -306,9 +631,9 @@ fun StatusPillBadge(
     val dotAlpha = if (pulseDot) {
         val inf = rememberInfiniteTransition(label = "dotPulse")
         val a by inf.animateFloat(
-            initialValue = 0.35f,
+            initialValue = 0.48f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "dotAlpha"
         )
         a
@@ -321,9 +646,9 @@ fun StatusPillBadge(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (showDot) {
                 Box(
@@ -445,7 +770,7 @@ fun AnimatedStudioProgressBar(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.22f),
                                 Color.Transparent
                             ),
                             startX = sx,
@@ -527,24 +852,24 @@ fun StudioSegmentedControl(
             .clip(RoundedCornerShape(14.dp))
             .background(StudioSurfaceLow)
             .border(1.dp, StudioBorder, RoundedCornerShape(14.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         options.forEach { (key, label) ->
             val selected = selectedKey == key
             val bg by animateColorAsState(
-                targetValue = if (selected) accentColor.copy(alpha = 0.18f) else Color.Transparent,
-                animationSpec = tween(220),
+                targetValue = if (selected) accentColor.copy(alpha = 0.20f) else Color.Transparent,
+                animationSpec = tween(240, easing = FastOutSlowInEasing),
                 label = "segBg"
             )
             val borderCol by animateColorAsState(
-                targetValue = if (selected) accentColor.copy(alpha = 0.45f) else Color.Transparent,
-                animationSpec = tween(220),
+                targetValue = if (selected) accentColor.copy(alpha = 0.48f) else Color.Transparent,
+                animationSpec = tween(240, easing = FastOutSlowInEasing),
                 label = "segBorder"
             )
             val textCol by animateColorAsState(
                 targetValue = if (selected) TextPrimary else TextSecondary,
-                animationSpec = tween(220),
+                animationSpec = tween(240, easing = FastOutSlowInEasing),
                 label = "segText"
             )
             Box(
@@ -554,7 +879,7 @@ fun StudioSegmentedControl(
                     .background(bg)
                     .border(0.8.dp, borderCol, RoundedCornerShape(11.dp))
                     .clickable(enabled = enabled) { onSelect(key) }
-                    .padding(vertical = 9.dp, horizontal = 8.dp),
+                    .padding(vertical = 10.dp, horizontal = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -643,13 +968,13 @@ fun LiveQuotaTrackerCard(
         containerColor = StudioSurface,
         glowColor = qColor.copy(alpha = 0.5f),
         shadowElevation = 8.dp,
-        contentPadding = 14.dp,
+        contentPadding = 16.dp,
         onClick = onOpenSettings
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Radial mini quota gauge
             Box(
@@ -694,7 +1019,7 @@ fun LiveQuotaTrackerCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -752,18 +1077,22 @@ fun LiveQuotaTrackerCard(
                 }
             }
 
+            val refreshInteraction = remember { MutableInteractionSource() }
             IconButton(
                 onClick = onRefresh,
+                interactionSource = refreshInteraction,
+                colors = studioIconButtonColors(contentColor = TextPrimary),
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(CircleShape)
-                    .background(StudioSurfaceHigh)
-                    .border(0.75.dp, StudioBorder, CircleShape)
+                    .studioCircularIconButtonSurface(
+                        interactionSource = refreshInteraction,
+                        accent = qColor,
+                        shadowElevation = 3.dp
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = "Refresh quota",
-                    tint = TextPrimary,
                     modifier = Modifier.size(16.dp)
                 )
             }

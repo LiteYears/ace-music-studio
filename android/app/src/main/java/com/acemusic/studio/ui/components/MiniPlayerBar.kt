@@ -2,6 +2,10 @@ package com.acemusic.studio.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -11,9 +15,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +65,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +84,7 @@ import com.acemusic.studio.player.PlayerState
 import com.acemusic.studio.ui.theme.AccentAmber
 import com.acemusic.studio.ui.theme.AccentCoral
 import com.acemusic.studio.ui.theme.AccentCoralDeep
+import com.acemusic.studio.ui.theme.AccentCoralSoft
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
 import com.acemusic.studio.ui.theme.StudioBg
@@ -83,6 +96,7 @@ import com.acemusic.studio.ui.theme.StudioSurfaceHighest
 import com.acemusic.studio.ui.theme.StudioSurfaceLow
 import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
+import com.acemusic.studio.ui.theme.TextTertiary
 
 @Composable
 fun MiniPlayerBar(
@@ -110,7 +124,7 @@ fun MiniPlayerBar(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = AccentCoral.copy(alpha = 0.25f))
                 .clip(RoundedCornerShape(18.dp))
                 .background(
@@ -132,7 +146,7 @@ fun MiniPlayerBar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 6.dp, top = 9.dp, bottom = 7.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     AlbumArtwork(
                         songId = id,
@@ -145,8 +159,13 @@ fun MiniPlayerBar(
                         cornerRadius = 11.dp,
                         showOverlayLabel = false
                     )
-                    Spacer(Modifier.width(11.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Spacer(Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -186,11 +205,13 @@ fun MiniPlayerBar(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 TextButton(
-                                    onClick = if (state.canStreamFallback) onStreamFallback else onRetry
+                                    onClick = if (state.canStreamFallback) onStreamFallback else onRetry,
+                                    shape = StudioButtonCompactShape,
+                                    colors = studioTextButtonColors(AccentAmber),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         if (state.canStreamFallback) "Stream" else "Retry",
-                                        color = AccentAmber,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -215,15 +236,42 @@ fun MiniPlayerBar(
                             color = AccentCoral
                         )
                     } else {
-                        StudioPressable(onClick = onTogglePlay) {
+                        StudioPressable(onClick = onTogglePlay) { playInteraction ->
+                            val isPressed by playInteraction.collectIsPressedAsState()
+                            val isHovered by playInteraction.collectIsHoveredAsState()
+                            val isFocused by playInteraction.collectIsFocusedAsState()
+                            val ringColor by animateColorAsState(
+                                targetValue = when {
+                                    isFocused -> Color.White.copy(alpha = 0.72f)
+                                    isPressed -> Color.White.copy(alpha = 0.16f)
+                                    isHovered -> Color.White.copy(alpha = 0.45f)
+                                    else -> Color.White.copy(alpha = 0.24f)
+                                },
+                                animationSpec = tween(120, easing = FastOutSlowInEasing),
+                                label = "miniPlayRing"
+                            )
+                            val gradColors = when {
+                                isPressed -> listOf(AccentCoralDeep, AccentCoralDeep)
+                                isHovered -> listOf(AccentCoralSoft, AccentCoral, AccentCoralDeep)
+                                else -> listOf(AccentCoral, AccentCoralDeep)
+                            }
+                            val elev by animateDpAsState(
+                                targetValue = if (isPressed) 2.dp else if (isHovered || isFocused) 10.dp else 6.dp,
+                                animationSpec = tween(120, easing = FastOutSlowInEasing),
+                                label = "miniPlayElev"
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
+                                    .shadow(elev, CircleShape, ambientColor = Color.Black, spotColor = AccentCoral.copy(alpha = 0.55f))
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(AccentCoral, AccentCoralDeep))
-                                    )
-                                    .clickable(onClick = onTogglePlay),
+                                    .background(Brush.linearGradient(gradColors))
+                                    .border(if (isFocused) 1.5.dp else 1.dp, ringColor, CircleShape)
+                                    .clickable(
+                                        interactionSource = playInteraction,
+                                        indication = ripple(color = Color.White.copy(alpha = 0.30f)),
+                                        onClick = onTogglePlay
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AnimatedContent(
@@ -242,11 +290,23 @@ fun MiniPlayerBar(
                         }
                     }
 
-                    IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+                    Spacer(Modifier.width(6.dp))
+                    val closeInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onClose,
+                        interactionSource = closeInteraction,
+                        colors = studioIconButtonColors(contentColor = TextSecondary),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .studioCircularIconButtonSurface(
+                                interactionSource = closeInteraction,
+                                containerColor = StudioSurfaceHighest.copy(alpha = 0.45f),
+                                shadowElevation = 0.dp
+                            )
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = "Close player",
-                            tint = TextSecondary,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -314,7 +374,7 @@ fun NowPlayingSheet(
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
+                    .padding(top = 12.dp, bottom = 10.dp)
                     .width(42.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(999.dp))
@@ -326,10 +386,15 @@ fun NowPlayingSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .padding(bottom = 30.dp),
+                .padding(top = 4.dp, bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 3D elevated hero album artwork with soft ambient aura
+            val glowAlpha by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (state.isPlaying) 0.30f else 0.13f,
+                animationSpec = androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                label = "playerGlow"
+            )
             Box(contentAlignment = Alignment.Center) {
                 Box(
                     modifier = Modifier
@@ -338,7 +403,7 @@ fun NowPlayingSheet(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    AccentCoral.copy(alpha = if (state.isPlaying) 0.28f else 0.14f),
+                                    AccentCoral.copy(alpha = glowAlpha),
                                     Color.Transparent
                                 )
                             )
@@ -363,7 +428,7 @@ fun NowPlayingSheet(
                 )
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = state.title.ifBlank { "Untitled" },
                 style = MaterialTheme.typography.titleLarge,
@@ -374,7 +439,7 @@ fun NowPlayingSheet(
                 overflow = TextOverflow.Ellipsis
             )
             if (state.caption.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = state.caption,
                     style = MaterialTheme.typography.bodySmall,
@@ -384,7 +449,7 @@ fun NowPlayingSheet(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -401,7 +466,7 @@ fun NowPlayingSheet(
             }
 
             if (state.error != null) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 Surface(
                     color = AccentRose.copy(alpha = 0.14f),
                     border = BorderStroke(0.75.dp, AccentRose.copy(alpha = 0.4f)),
@@ -409,8 +474,9 @@ fun NowPlayingSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = state.error,
@@ -419,19 +485,37 @@ fun NowPlayingSheet(
                             modifier = Modifier.weight(1f)
                         )
                         if (state.canStreamFallback) {
-                            TextButton(onClick = onStreamFallback) {
-                                Text("Stream", color = AccentAmber, fontWeight = FontWeight.Bold)
+                            TextButton(
+                                onClick = onStreamFallback,
+                                shape = StudioButtonCompactShape,
+                                colors = studioTextButtonColors(AccentAmber),
+                                contentPadding = StudioTextButtonContentPadding
+                            ) {
+                                Text("Stream", fontWeight = FontWeight.Bold)
                             }
                         } else {
-                            IconButton(onClick = onRetry) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Retry", tint = AccentAmber)
+                            val retryInteraction = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = onRetry,
+                                interactionSource = retryInteraction,
+                                colors = studioIconButtonColors(contentColor = AccentAmber),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .studioCircularIconButtonSurface(
+                                        interactionSource = retryInteraction,
+                                        accent = AccentAmber,
+                                        containerColor = StudioSurfaceHigh.copy(alpha = 0.7f),
+                                        shadowElevation = 0.dp
+                                    )
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Retry", modifier = Modifier.size(18.dp))
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             Slider(
                 value = state.positionMs.toFloat().coerceIn(0f, state.durationMs.coerceAtLeast(1L).toFloat()),
                 onValueChange = {
@@ -443,12 +527,14 @@ fun NowPlayingSheet(
                 },
                 valueRange = 0f..state.durationMs.coerceAtLeast(1L).toFloat(),
                 enabled = state.durationMs > 0L,
+                modifier = Modifier.height(32.dp),
                 colors = SliderDefaults.colors(
                     thumbColor = TextPrimary,
                     activeTrackColor = AccentCoral,
                     inactiveTrackColor = StudioSurfaceHighest
                 )
             )
+            Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -457,32 +543,79 @@ fun NowPlayingSheet(
                 Text(formatMs(state.durationMs), color = TextSecondary, style = MaterialTheme.typography.labelSmall)
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onPrev, enabled = state.hasPrev) {
+                IconButton(
+                    onClick = onPrev,
+                    enabled = state.hasPrev,
+                    colors = studioIconButtonColors(
+                        contentColor = TextPrimary,
+                        disabledContentColor = TextTertiary.copy(alpha = 0.36f)
+                    ),
+                    modifier = Modifier.size(46.dp)
+                ) {
                     Icon(
                         Icons.Filled.SkipPrevious,
                         contentDescription = "Previous",
-                        tint = if (state.hasPrev) TextPrimary else TextSecondary.copy(alpha = 0.35f),
                         modifier = Modifier.size(32.dp)
                     )
                 }
-                IconButton(onClick = onSkipBack) {
-                    Icon(Icons.Filled.Replay10, contentDescription = "-10s", tint = TextPrimary, modifier = Modifier.size(26.dp))
+                IconButton(
+                    onClick = onSkipBack,
+                    colors = studioIconButtonColors(contentColor = TextPrimary),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(Icons.Filled.Replay10, contentDescription = "-10s", modifier = Modifier.size(26.dp))
                 }
-                StudioPressable(onClick = onTogglePlay, scalePressed = 0.92f) {
+                StudioPressable(onClick = onTogglePlay, scalePressed = 0.92f) { heroInteraction ->
+                    val heroPressed by heroInteraction.collectIsPressedAsState()
+                    val heroHovered by heroInteraction.collectIsHoveredAsState()
+                    val heroFocused by heroInteraction.collectIsFocusedAsState()
+                    val heroElev by animateDpAsState(
+                        targetValue = when {
+                            heroPressed -> 8.dp
+                            heroHovered || heroFocused -> 22.dp
+                            else -> 16.dp
+                        },
+                        animationSpec = tween(140, easing = FastOutSlowInEasing),
+                        label = "heroPlayElev"
+                    )
+                    val heroRing by animateColorAsState(
+                        targetValue = when {
+                            heroFocused -> Color.White.copy(alpha = 0.78f)
+                            heroPressed -> Color.White.copy(alpha = 0.16f)
+                            heroHovered -> Color.White.copy(alpha = 0.52f)
+                            else -> Color.White.copy(alpha = 0.28f)
+                        },
+                        animationSpec = tween(140, easing = FastOutSlowInEasing),
+                        label = "heroPlayRing"
+                    )
+                    val heroGrad = when {
+                        heroPressed -> listOf(AccentCoral, AccentCoralDeep)
+                        heroHovered -> listOf(AccentCoralSoft, AccentCoral, AccentCoralDeep)
+                        else -> listOf(AccentCoralSoft.copy(alpha = 0.95f), AccentCoral, AccentCoralDeep)
+                    }
                     Box(
                         modifier = Modifier
                             .size(68.dp)
-                            .shadow(16.dp, CircleShape, spotColor = AccentCoral.copy(alpha = 0.6f))
+                            .shadow(
+                                elevation = heroElev,
+                                shape = CircleShape,
+                                ambientColor = Color.Black,
+                                spotColor = AccentCoral.copy(alpha = if (heroHovered || heroFocused) 0.78f else 0.60f)
+                            )
                             .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(AccentCoral, AccentCoralDeep)))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                            .clickable(onClick = onTogglePlay),
+                            .background(Brush.linearGradient(heroGrad))
+                            .border(if (heroFocused) 2.dp else 1.dp, heroRing, CircleShape)
+                            .clickable(
+                                interactionSource = heroInteraction,
+                                indication = ripple(color = Color.White.copy(alpha = 0.30f)),
+                                onClick = onTogglePlay
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         if (state.isBuffering) {
@@ -492,23 +625,40 @@ fun NowPlayingSheet(
                                 modifier = Modifier.size(26.dp)
                             )
                         } else {
-                            Icon(
-                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = "Play/Pause",
-                                tint = Color.White,
-                                modifier = Modifier.size(36.dp)
-                            )
+                            AnimatedContent(
+                                targetState = state.isPlaying,
+                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                label = "sheetPlayIcon"
+                            ) { playing ->
+                                Icon(
+                                    imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = "Play/Pause",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            }
                         }
                     }
                 }
-                IconButton(onClick = onSkipForward) {
-                    Icon(Icons.Filled.Forward10, contentDescription = "+10s", tint = TextPrimary, modifier = Modifier.size(26.dp))
+                IconButton(
+                    onClick = onSkipForward,
+                    colors = studioIconButtonColors(contentColor = TextPrimary),
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(Icons.Filled.Forward10, contentDescription = "+10s", modifier = Modifier.size(26.dp))
                 }
-                IconButton(onClick = onNext, enabled = state.hasNext) {
+                IconButton(
+                    onClick = onNext,
+                    enabled = state.hasNext,
+                    colors = studioIconButtonColors(
+                        contentColor = TextPrimary,
+                        disabledContentColor = TextTertiary.copy(alpha = 0.36f)
+                    ),
+                    modifier = Modifier.size(46.dp)
+                ) {
                     Icon(
                         Icons.Filled.SkipNext,
                         contentDescription = "Next",
-                        tint = if (state.hasNext) TextPrimary else TextSecondary.copy(alpha = 0.35f),
                         modifier = Modifier.size(32.dp)
                     )
                 }
@@ -528,10 +678,16 @@ fun NowPlayingSheet(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onCycleRepeat) {
+                    val repeatActive = state.repeatMode != Player.REPEAT_MODE_OFF
+                    IconButton(
+                        onClick = onCycleRepeat,
+                        colors = studioIconButtonColors(
+                            contentColor = if (repeatActive) AccentCoral else TextSecondary,
+                            containerColor = if (repeatActive) AccentCoral.copy(alpha = 0.14f) else Color.Transparent
+                        )
+                    ) {
                         val icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
-                        val tint = if (state.repeatMode == Player.REPEAT_MODE_OFF) TextSecondary else AccentCoral
-                        Icon(icon, contentDescription = "Repeat", tint = tint)
+                        Icon(icon, contentDescription = "Repeat")
                     }
                     AssistChip(
                         onClick = onCycleSpeed,
@@ -539,29 +695,47 @@ fun NowPlayingSheet(
                         colors = AssistChipDefaults.assistChipColors(containerColor = StudioSurfaceHigh),
                         border = BorderStroke(0.75.dp, StudioBorder)
                     )
-                    IconButton(onClick = onLike) {
+                    IconButton(
+                        onClick = onLike,
+                        colors = studioIconButtonColors(
+                            contentColor = if (rating == 1) AccentEmerald else TextSecondary,
+                            containerColor = if (rating == 1) AccentEmerald.copy(alpha = 0.14f) else Color.Transparent
+                        )
+                    ) {
                         Icon(
                             Icons.Filled.ThumbUp,
-                            contentDescription = "Like",
-                            tint = if (rating == 1) AccentEmerald else TextSecondary
+                            contentDescription = "Like"
                         )
                     }
-                    IconButton(onClick = onDislike) {
+                    IconButton(
+                        onClick = onDislike,
+                        colors = studioIconButtonColors(
+                            contentColor = if (rating == -1) AccentRose else TextSecondary,
+                            containerColor = if (rating == -1) AccentRose.copy(alpha = 0.14f) else Color.Transparent
+                        )
+                    ) {
                         Icon(
                             Icons.Filled.ThumbDown,
-                            contentDescription = "Dislike",
-                            tint = if (rating == -1) AccentRose else TextSecondary
+                            contentDescription = "Dislike"
                         )
                     }
-                    IconButton(onClick = onDownload) {
+                    IconButton(
+                        onClick = onDownload,
+                        colors = studioIconButtonColors(
+                            contentColor = if (state.isOffline) AccentEmerald else TextPrimary,
+                            containerColor = if (state.isOffline) AccentEmerald.copy(alpha = 0.14f) else Color.Transparent
+                        )
+                    ) {
                         Icon(
                             Icons.Filled.Download,
-                            contentDescription = "Download",
-                            tint = if (state.isOffline) AccentEmerald else TextPrimary
+                            contentDescription = "Download"
                         )
                     }
-                    IconButton(onClick = onShare) {
-                        Icon(Icons.Filled.Share, contentDescription = "Share", tint = TextPrimary)
+                    IconButton(
+                        onClick = onShare,
+                        colors = studioIconButtonColors(contentColor = TextPrimary)
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = "Share")
                     }
                 }
             }

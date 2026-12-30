@@ -213,7 +213,7 @@ fun AlbumArtwork(
                             modifier = Modifier.size((size * 0.34f).coerceIn(18.dp, 46.dp))
                         )
                         if (showOverlayLabel) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 "PARTIAL",
                                 style = MaterialTheme.typography.labelSmall,
@@ -395,11 +395,11 @@ private fun GeneratedAlbumCover(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(14.dp)
+                    .padding(12.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0x8A07070A))
                     .border(0.75.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = monogram,
@@ -511,7 +511,7 @@ private fun UnfinishedStatusTile(
                 modifier = Modifier.size((size * 0.36f).coerceIn(18.dp, 46.dp))
             )
             if (label != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,

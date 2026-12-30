@@ -74,9 +74,9 @@ class MainActivity : ComponentActivity() {
 
         // Match system bars to the deep matte obsidian studio chrome.
         @Suppress("DEPRECATION")
-        window.statusBarColor = android.graphics.Color.parseColor("#07070A")
+        window.statusBarColor = android.graphics.Color.parseColor("#08080C")
         @Suppress("DEPRECATION")
-        window.navigationBarColor = android.graphics.Color.parseColor("#0D0E13")
+        window.navigationBarColor = android.graphics.Color.parseColor("#0E0F15")
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -218,7 +218,9 @@ class MainActivity : ComponentActivity() {
                         AnimatedContent(
                             targetState = ui.selectedTab,
                             transitionSpec = {
-                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 28 }) togetherWith fadeOut(tween(150))
+                                (fadeIn(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                                    slideInVertically(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 32 }) togetherWith
+                                    fadeOut(tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                             },
                             label = "tabTransition"
                         ) { tab ->

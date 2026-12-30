@@ -1,7 +1,10 @@
 package com.acemusic.studio.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -13,9 +16,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,6 +81,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,14 +116,32 @@ import com.acemusic.studio.ui.components.AnimatedStudioProgressBar
 import com.acemusic.studio.ui.components.HipHopBeatStudioDeck
 import com.acemusic.studio.ui.components.LiveQuotaTrackerCard
 import com.acemusic.studio.ui.components.StatusPillBadge
+import com.acemusic.studio.ui.components.StudioButtonCompactShape
+import com.acemusic.studio.ui.components.StudioButtonContentPadding
+import com.acemusic.studio.ui.components.StudioButtonShape
+import com.acemusic.studio.ui.components.StudioCtaShape
+import com.acemusic.studio.ui.components.StudioInputShape
 import com.acemusic.studio.ui.components.StudioPanel
 import com.acemusic.studio.ui.components.StudioPressable
 import com.acemusic.studio.ui.components.StudioSectionHeader
 import com.acemusic.studio.ui.components.StudioSegmentedControl
+import com.acemusic.studio.ui.components.StudioTextAreaShape
+import com.acemusic.studio.ui.components.StudioTextButtonContentPadding
+import com.acemusic.studio.ui.components.studioButtonElevation
+import com.acemusic.studio.ui.components.studioCircularIconButtonSurface
+import com.acemusic.studio.ui.components.studioFilledButtonBorder
+import com.acemusic.studio.ui.components.studioIconButtonColors
+import com.acemusic.studio.ui.components.studioInputFocusRing
+import com.acemusic.studio.ui.components.studioInteractiveBorder
+import com.acemusic.studio.ui.components.studioOutlinedButtonColors
+import com.acemusic.studio.ui.components.studioPrimaryButtonColors
+import com.acemusic.studio.ui.components.studioSuccessButtonColors
+import com.acemusic.studio.ui.components.studioTextButtonColors
 import com.acemusic.studio.ui.components.studioTextFieldColors
 import com.acemusic.studio.ui.theme.AccentAmber
 import com.acemusic.studio.ui.theme.AccentCoral
 import com.acemusic.studio.ui.theme.AccentCoralDeep
+import com.acemusic.studio.ui.theme.AccentCoralSoft
 import com.acemusic.studio.ui.theme.AccentCyan
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
@@ -126,6 +153,7 @@ import com.acemusic.studio.ui.theme.StudioSurfaceHighest
 import com.acemusic.studio.ui.theme.StudioSurfaceLow
 import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
+import com.acemusic.studio.ui.theme.TextTertiary
 import kotlinx.coroutines.delay
 
 @Composable
@@ -180,14 +208,13 @@ fun CreateScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 136.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(top = 16.dp, bottom = 140.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Spacer(Modifier.height(10.dp))
-
         // Original 3D Hero Studio Banner Header
         StudioPanel(
             contentPadding = 0.dp,
+            verticalSpacing = 0.dp,
             shadowElevation = 14.dp,
             glowColor = AccentCoral.copy(alpha = 0.42f)
         ) {
@@ -372,8 +399,20 @@ fun CreateScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onClearCover, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Filled.Close, "Clear cover", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    val clearCoverInteraction = remember { MutableInteractionSource() }
+                    IconButton(
+                        onClick = onClearCover,
+                        interactionSource = clearCoverInteraction,
+                        colors = studioIconButtonColors(contentColor = TextSecondary),
+                        modifier = Modifier
+                            .size(30.dp)
+                            .studioCircularIconButtonSurface(
+                                interactionSource = clearCoverInteraction,
+                                containerColor = StudioSurfaceLow.copy(alpha = 0.75f),
+                                shadowElevation = 0.dp
+                            )
+                    ) {
+                        Icon(Icons.Filled.Close, "Clear cover", modifier = Modifier.size(16.dp))
                     }
                 }
                 Row(
@@ -415,24 +454,40 @@ fun CreateScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (draft.caption.isNotBlank()) {
                             TextButton(
-                                onClick = { onUpdateDraft { it.copy(caption = "") } }
+                                onClick = { onUpdateDraft { it.copy(caption = "") } },
+                                shape = StudioButtonCompactShape,
+                                colors = studioTextButtonColors(TextSecondary),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(30.dp)
                             ) {
-                                Text("Clear", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                Text("Clear", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         StatusPillBadge(label = "$combinedLen/4096", color = countColor)
                     }
                 }
             )
+            val captionFieldInteraction = remember { MutableInteractionSource() }
             OutlinedTextField(
                 value = draft.caption,
                 onValueChange = { v -> onUpdateDraft { it.copy(caption = v) } },
+                interactionSource = captionFieldInteraction,
                 placeholder = { Text("Tap blocks above or describe your track...") },
                 minLines = 3,
                 maxLines = 6,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = studioTextFieldColors(container = StudioSurfaceLow)
+                shape = StudioTextAreaShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .studioInputFocusRing(
+                        interactionSource = captionFieldInteraction,
+                        cornerRadius = 16.dp,
+                        hasLabel = false
+                    ),
+                colors = studioTextFieldColors(
+                    container = StudioSurfaceLow,
+                    isFilled = draft.caption.isNotBlank(),
+                    interactionSource = captionFieldInteraction
+                )
             )
         }
 
@@ -445,8 +500,14 @@ fun CreateScreen(
                 iconTint = AccentAmber,
                 trailing = {
                     if (draft.lyrics.isNotBlank()) {
-                        TextButton(onClick = { onUpdateDraft { it.copy(lyrics = "") } }) {
-                            Text("Clear", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                        TextButton(
+                            onClick = { onUpdateDraft { it.copy(lyrics = "") } },
+                            shape = StudioButtonCompactShape,
+                            colors = studioTextButtonColors(TextSecondary),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text("Clear", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -455,7 +516,7 @@ fun CreateScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf("[Intro]", "[Verse]", "[Pre-Chorus]", "[Chorus]", "[Bridge]", "[Outro]", "[Instrumental]").forEach { tag ->
                     AssistChip(
@@ -477,15 +538,29 @@ fun CreateScreen(
                     )
                 }
             }
+            val lyricsFieldInteraction = remember { MutableInteractionSource() }
             OutlinedTextField(
                 value = draft.lyrics,
                 onValueChange = { v -> onUpdateDraft { it.copy(lyrics = v) } },
+                interactionSource = lyricsFieldInteraction,
                 placeholder = { Text("Write verses or leave blank for instrumental...") },
                 minLines = 3,
                 maxLines = 8,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-                colors = studioTextFieldColors(container = StudioSurfaceLow)
+                shape = StudioTextAreaShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .studioInputFocusRing(
+                        interactionSource = lyricsFieldInteraction,
+                        accent = AccentAmber,
+                        cornerRadius = 16.dp,
+                        hasLabel = false
+                    ),
+                colors = studioTextFieldColors(
+                    focusedBorder = AccentAmber,
+                    container = StudioSurfaceLow,
+                    isFilled = draft.lyrics.isNotBlank(),
+                    interactionSource = lyricsFieldInteraction
+                )
             )
         }
 
@@ -513,38 +588,69 @@ fun CreateScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val previewEnabled = !ui.planLoading && draft.caption.isNotBlank() && ui.health.isUsable
+                val previewInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = onPreviewPlan,
-                    enabled = !ui.planLoading && draft.caption.isNotBlank() && ui.health.isUsable,
-                    shape = RoundedCornerShape(11.dp),
-                    border = BorderStroke(1.dp, StudioBorder)
+                    enabled = previewEnabled,
+                    interactionSource = previewInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioOutlinedButtonColors(
+                        contentColor = TextPrimary,
+                        containerColor = StudioSurfaceHigh.copy(alpha = 0.60f)
+                    ),
+                    border = studioInteractiveBorder(
+                        enabled = previewEnabled,
+                        accent = AccentCoral,
+                        interactionSource = previewInteraction,
+                        defaultAlpha = 0.42f
+                    ),
+                    contentPadding = StudioButtonContentPadding
                 ) {
                     if (ui.planLoading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AccentCoral)
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text("Preview Plan", color = TextPrimary)
+                    Text("Preview Plan", fontWeight = FontWeight.SemiBold)
                 }
                 if (ui.planPreview != null || draft.planCaption.isNotBlank()) {
-                    TextButton(onClick = {
-                        onClearPlan()
-                        onUpdateDraft { it.copy(planCaption = "", planCaptionPrompt = false) }
-                    }) {
-                        Text("Clear Plan", color = TextSecondary)
+                    TextButton(
+                        onClick = {
+                            onClearPlan()
+                            onUpdateDraft { it.copy(planCaption = "", planCaptionPrompt = false) }
+                        },
+                        shape = StudioButtonCompactShape,
+                        colors = studioTextButtonColors(TextSecondary),
+                        contentPadding = StudioTextButtonContentPadding
+                    ) {
+                        Text("Clear Plan", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
 
             if (ui.planPreview != null || draft.planCaption.isNotBlank()) {
+                val planFieldInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = draft.planCaption,
                     onValueChange = { v -> onUpdateDraft { it.copy(planCaption = v) } },
+                    interactionSource = planFieldInteraction,
                     label = { Text("Editable Plan Description") },
                     minLines = 2,
                     maxLines = 4,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors(focusedBorder = AccentAmber)
+                    shape = StudioTextAreaShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = planFieldInteraction,
+                            accent = AccentAmber,
+                            cornerRadius = 16.dp,
+                            hasLabel = true
+                        ),
+                    colors = studioTextFieldColors(
+                        focusedBorder = AccentAmber,
+                        isFilled = draft.planCaption.isNotBlank(),
+                        interactionSource = planFieldInteraction
+                    )
                 )
                 MiniToggle(
                     "Apply plan caption in prompt",
@@ -573,7 +679,7 @@ fun CreateScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf<Pair<Int?, String>>(
                     null to "Auto",
@@ -603,6 +709,7 @@ fun CreateScreen(
                     onUpdateDraft { it.copy(durationSeconds = snapped) }
                 },
                 valueRange = 15f..360f,
+                modifier = Modifier.height(32.dp),
                 colors = SliderDefaults.colors(
                     thumbColor = TextPrimary,
                     activeTrackColor = AccentCoral,
@@ -615,7 +722,7 @@ fun CreateScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
                     selected = draft.sampler == "ab3" && draft.steps == "15",
@@ -673,16 +780,28 @@ fun CreateScreen(
                 ) {
                     IconButton(
                         onClick = { onUpdateDraft { it.copy(batch = (it.batch - 1).coerceIn(1, 4)) } },
-                        modifier = Modifier.size(34.dp)
+                        colors = studioIconButtonColors(
+                            contentColor = if (draft.batch > 1) TextPrimary else TextTertiary.copy(alpha = 0.45f),
+                            containerColor = StudioSurfaceHigh.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(9.dp))
                     ) {
-                        Icon(Icons.Filled.Remove, "Decrease batch", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Remove, "Decrease batch", modifier = Modifier.size(16.dp))
                     }
                     Text("${draft.batch}", color = AccentAmber, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
                     IconButton(
                         onClick = { onUpdateDraft { it.copy(batch = (it.batch + 1).coerceIn(1, 4)) } },
-                        modifier = Modifier.size(34.dp)
+                        colors = studioIconButtonColors(
+                            contentColor = if (draft.batch < 4) TextPrimary else TextTertiary.copy(alpha = 0.45f),
+                            containerColor = StudioSurfaceHigh.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(9.dp))
                     ) {
-                        Icon(Icons.Filled.Add, "Increase batch", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Add, "Increase batch", modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -707,10 +826,16 @@ fun CreateScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(32.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .background(AccentCoral.copy(alpha = 0.14f))
                             .border(0.75.dp, AccentCoral.copy(alpha = 0.28f), RoundedCornerShape(9.dp)),
@@ -718,7 +843,7 @@ fun CreateScreen(
                     ) {
                         Icon(Icons.Filled.Tune, null, tint = AccentCoral, modifier = Modifier.size(16.dp))
                     }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Advanced Engineering", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                         Text("Seed, BPM, key, DiT solver & LM sampling", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     }
@@ -735,76 +860,157 @@ fun CreateScreen(
                 enter = expandVertically(tween(220)) + fadeIn(),
                 exit = shrinkVertically(tween(180)) + fadeOut()
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Spacer(Modifier.height(2.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val seedFieldInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.seed,
                             onValueChange = { v -> onUpdateDraft { it.copy(seed = v.filter { c -> c.isDigit() }) } },
+                            interactionSource = seedFieldInteraction,
                             label = { Text("Seed (blank = random)") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = seedFieldInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.seed.isNotBlank(),
+                                interactionSource = seedFieldInteraction
+                            )
                         )
-                        IconButton(onClick = onRandomizeSeed) {
-                            Icon(Icons.Filled.Casino, "Random seed", tint = AccentAmber)
+                        val seedBtnInteraction = remember { MutableInteractionSource() }
+                        IconButton(
+                            onClick = onRandomizeSeed,
+                            interactionSource = seedBtnInteraction,
+                            colors = studioIconButtonColors(contentColor = AccentAmber),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .studioCircularIconButtonSurface(
+                                    interactionSource = seedBtnInteraction,
+                                    accent = AccentAmber,
+                                    containerColor = StudioSurfaceHigh,
+                                    shadowElevation = 3.dp
+                                )
+                        ) {
+                            Icon(Icons.Filled.Casino, "Random seed", modifier = Modifier.size(20.dp))
                         }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val bpmInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.bpm,
                             onValueChange = { v -> onUpdateDraft { it.copy(bpm = v.filter { c -> c.isDigit() }) } },
+                            interactionSource = bpmInteraction,
                             label = { Text("BPM") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = bpmInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.bpm.isNotBlank(),
+                                interactionSource = bpmInteraction
+                            )
                         )
+                        val maxDurInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.maxDurationSeconds,
                             onValueChange = { v -> onUpdateDraft { it.copy(maxDurationSeconds = v.filter { c -> c.isDigit() }) } },
+                            interactionSource = maxDurInteraction,
                             label = { Text("Max sec") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = maxDurInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.maxDurationSeconds.isNotBlank(),
+                                interactionSource = maxDurInteraction
+                            )
                         )
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val keyInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.keyscale,
                             onValueChange = { v -> onUpdateDraft { it.copy(keyscale = v) } },
+                            interactionSource = keyInteraction,
                             label = { Text("Key (e.g. A minor)") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            shape = StudioInputShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = keyInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.keyscale.isNotBlank(),
+                                interactionSource = keyInteraction
+                            )
                         )
+                        val meterInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.timesignature,
                             onValueChange = { v -> onUpdateDraft { it.copy(timesignature = v) } },
+                            interactionSource = meterInteraction,
                             label = { Text("Meter (e.g. 4/4)") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            shape = StudioInputShape,
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = meterInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.timesignature.isNotBlank(),
+                                interactionSource = meterInteraction
+                            )
                         )
                     }
 
+                    val langInteraction = remember { MutableInteractionSource() }
                     OutlinedTextField(
                         value = draft.language,
                         onValueChange = { v -> onUpdateDraft { it.copy(language = v) } },
+                        interactionSource = langInteraction,
                         label = { Text("Vocal Language Code (en, ar, fr, ja, ko...)") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = studioTextFieldColors()
+                        shape = StudioInputShape,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .studioInputFocusRing(
+                                interactionSource = langInteraction,
+                                cornerRadius = 14.dp,
+                                hasLabel = true
+                            ),
+                        colors = studioTextFieldColors(
+                            isFilled = draft.language.isNotBlank(),
+                            interactionSource = langInteraction
+                        )
                     )
 
                     Text("DiT Solver", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
@@ -829,25 +1035,47 @@ fun CreateScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val stepsInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.steps,
                             onValueChange = { v -> onUpdateDraft { it.copy(steps = v.filter { c -> c.isDigit() }) } },
+                            interactionSource = stepsInteraction,
                             label = { Text("Steps (1–64)") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = stepsInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.steps.isNotBlank(),
+                                interactionSource = stepsInteraction
+                            )
                         )
+                        val cfgInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.cfgScale,
                             onValueChange = { v -> onUpdateDraft { it.copy(cfgScale = v.filter { c -> c.isDigit() || c == '.' }) } },
+                            interactionSource = cfgInteraction,
                             label = { Text("CFG Scale") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = cfgInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.cfgScale.isNotBlank(),
+                                interactionSource = cfgInteraction
+                            )
                         )
                     }
 
@@ -869,54 +1097,103 @@ fun CreateScreen(
 
                     Text("LM Music Sampling (optional)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val tempInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.musicTemp,
                             onValueChange = { v -> onUpdateDraft { it.copy(musicTemp = v) } },
+                            interactionSource = tempInteraction,
                             label = { Text("Temp") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = tempInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.musicTemp.isNotBlank(),
+                                interactionSource = tempInteraction
+                            )
                         )
+                        val topKInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.musicTopK,
                             onValueChange = { v -> onUpdateDraft { it.copy(musicTopK = v.filter { c -> c.isDigit() }) } },
+                            interactionSource = topKInteraction,
                             label = { Text("Top-K") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = topKInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.musicTopK.isNotBlank(),
+                                interactionSource = topKInteraction
+                            )
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val topPInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.musicTopP,
                             onValueChange = { v -> onUpdateDraft { it.copy(musicTopP = v) } },
+                            interactionSource = topPInteraction,
                             label = { Text("Top-P") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = topPInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.musicTopP.isNotBlank(),
+                                interactionSource = topPInteraction
+                            )
                         )
+                        val penaltyInteraction = remember { MutableInteractionSource() }
                         OutlinedTextField(
                             value = draft.musicPenalty,
                             onValueChange = { v -> onUpdateDraft { it.copy(musicPenalty = v) } },
+                            interactionSource = penaltyInteraction,
                             label = { Text("Penalty") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = StudioInputShape,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier.weight(1f),
-                            colors = studioTextFieldColors()
+                            modifier = Modifier
+                                .weight(1f)
+                                .studioInputFocusRing(
+                                    interactionSource = penaltyInteraction,
+                                    cornerRadius = 14.dp,
+                                    hasLabel = true
+                                ),
+                            colors = studioTextFieldColors(
+                                isFilled = draft.musicPenalty.isNotBlank(),
+                                interactionSource = penaltyInteraction
+                            )
                         )
                     }
 
-                    TextButton(onClick = onResetAdvanced) {
-                        Icon(Icons.Filled.RestartAlt, null, modifier = Modifier.size(16.dp), tint = AccentAmber)
+                    TextButton(
+                        onClick = onResetAdvanced,
+                        shape = StudioButtonCompactShape,
+                        colors = studioTextButtonColors(AccentAmber),
+                        contentPadding = StudioTextButtonContentPadding
+                    ) {
+                        Icon(Icons.Filled.RestartAlt, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Reset to Recommended Defaults", color = AccentAmber)
+                        Text("Reset to Recommended Defaults", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -939,27 +1216,71 @@ fun CreateScreen(
         StudioPressable(
             onClick = { if (!ui.health.isUsable) onOpenConnect() else onGenerate() },
             enabled = ctaEnabled
-        ) {
+        ) { ctaInteraction ->
+            val ctaPressed by ctaInteraction.collectIsPressedAsState()
+            val ctaHovered by ctaInteraction.collectIsHoveredAsState()
+            val ctaFocused by ctaInteraction.collectIsFocusedAsState()
+            val ctaElev by animateDpAsState(
+                targetValue = when {
+                    !ctaEnabled -> 0.dp
+                    ctaPressed -> 4.dp
+                    canGenerate && (ctaHovered || ctaFocused) -> 20.dp
+                    canGenerate -> 14.dp
+                    ctaHovered || ctaFocused -> 8.dp
+                    else -> 4.dp
+                },
+                animationSpec = tween(140, easing = FastOutSlowInEasing),
+                label = "ctaElev"
+            )
+            val ctaBorderColor by animateColorAsState(
+                targetValue = when {
+                    !ctaEnabled -> StudioBorder.copy(alpha = 0.45f)
+                    ctaFocused -> Color.White.copy(alpha = 0.72f)
+                    canGenerate && ctaPressed -> Color.White.copy(alpha = 0.16f)
+                    canGenerate && ctaHovered -> Color.White.copy(alpha = 0.48f)
+                    canGenerate -> Color.White.copy(alpha = 0.28f)
+                    ctaPressed || ctaHovered -> AccentCoral.copy(alpha = 0.72f)
+                    else -> AccentCoral.copy(alpha = 0.40f)
+                },
+                animationSpec = tween(140, easing = FastOutSlowInEasing),
+                label = "ctaBorder"
+            )
+            val ctaBrush = when {
+                !ctaEnabled -> Brush.horizontalGradient(listOf(StudioSurfaceHigh.copy(alpha = 0.55f), StudioSurfaceLow.copy(alpha = 0.55f)))
+                canGenerate && ctaPressed -> Brush.horizontalGradient(listOf(AccentCoralDeep, AccentCoralDeep))
+                canGenerate && ctaHovered -> Brush.horizontalGradient(listOf(AccentCoralSoft, AccentCoral, AccentAmber))
+                canGenerate -> Brush.horizontalGradient(listOf(AccentCoral, AccentCoralDeep, AccentAmber.copy(alpha = 0.90f)))
+                ctaPressed -> Brush.horizontalGradient(listOf(StudioSurfaceHighest, StudioSurfaceHigh))
+                ctaHovered -> Brush.horizontalGradient(listOf(StudioSurfaceHighest, StudioSurfaceHigh))
+                else -> Brush.horizontalGradient(listOf(StudioSurfaceHigh, StudioSurface))
+            }
+            val ctaContentColor = when {
+                !ctaEnabled -> TextTertiary
+                canGenerate -> Color.White
+                else -> TextPrimary
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(58.dp)
                     .shadow(
-                        elevation = if (canGenerate) 16.dp else 4.dp,
-                        shape = RoundedCornerShape(18.dp),
-                        spotColor = if (canGenerate) AccentCoral.copy(alpha = 0.65f) else Color.Black
+                        elevation = ctaElev,
+                        shape = StudioCtaShape,
+                        ambientColor = Color.Black,
+                        spotColor = if (canGenerate) AccentCoral.copy(alpha = 0.68f) else AccentCoral.copy(alpha = 0.22f)
                     )
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        if (canGenerate) Brush.horizontalGradient(listOf(AccentCoral, AccentCoralDeep, AccentAmber.copy(alpha = 0.9f)))
-                        else Brush.horizontalGradient(listOf(StudioSurfaceHigh, StudioSurfaceHigh))
-                    )
+                    .clip(StudioCtaShape)
+                    .background(ctaBrush)
                     .border(
-                        1.dp,
-                        if (canGenerate) Color.White.copy(alpha = 0.25f) else StudioBorder,
-                        RoundedCornerShape(18.dp)
+                        width = if (ctaEnabled && ctaFocused) 1.5.dp else 1.dp,
+                        color = ctaBorderColor,
+                        shape = StudioCtaShape
                     )
-                    .clickable(enabled = ctaEnabled) {
+                    .clickable(
+                        interactionSource = ctaInteraction,
+                        indication = ripple(color = if (canGenerate) Color.White.copy(alpha = 0.28f) else AccentCoral.copy(alpha = 0.22f)),
+                        enabled = ctaEnabled
+                    ) {
                         if (!ui.health.isUsable) onOpenConnect() else onGenerate()
                     },
                 contentAlignment = Alignment.Center
@@ -974,7 +1295,11 @@ fun CreateScreen(
                         Icon(
                             Icons.Filled.AutoAwesome,
                             null,
-                            tint = if (canGenerate) Color.White else AccentCoral,
+                            tint = when {
+                                !ctaEnabled -> TextTertiary
+                                canGenerate -> Color.White
+                                else -> AccentCoral
+                            },
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -982,7 +1307,7 @@ fun CreateScreen(
                         text = ctaLabel,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (canGenerate) Color.White else TextPrimary
+                        color = ctaContentColor
                     )
                 }
             }
@@ -996,14 +1321,25 @@ fun CreateScreen(
             containerColor = StudioSurface,
             title = { Text("Bookmark Prompt", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
+                val promptNameInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    interactionSource = promptNameInteraction,
                     label = { Text("Prompt name") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors()
+                    shape = StudioInputShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = promptNameInteraction,
+                            cornerRadius = 14.dp,
+                            hasLabel = true
+                        ),
+                    colors = studioTextFieldColors(
+                        isFilled = name.isNotBlank(),
+                        interactionSource = promptNameInteraction
+                    )
                 )
             },
             confirmButton = {
@@ -1012,11 +1348,17 @@ fun CreateScreen(
                         onSavePrompt(name, draft.caption, draft.lyrics, draft.language, "")
                         showSavePromptDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
-                ) { Text("Save") }
+                    shape = StudioButtonShape,
+                    colors = studioPrimaryButtonColors(),
+                    elevation = studioButtonElevation()
+                ) { Text("Save", fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
-                TextButton(onClick = { showSavePromptDialog = false }) { Text("Cancel", color = TextSecondary) }
+                TextButton(
+                    onClick = { showSavePromptDialog = false },
+                    shape = StudioButtonCompactShape,
+                    colors = studioTextButtonColors(TextSecondary)
+                ) { Text("Cancel") }
             }
         )
     }
@@ -1028,25 +1370,42 @@ fun CreateScreen(
             containerColor = StudioSurface,
             title = { Text("Import Inputs JSON", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
+                val jsonFieldInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = jsonInput,
                     onValueChange = { jsonInput = it },
+                    interactionSource = jsonFieldInteraction,
                     label = { Text("Paste acemusic-generation-inputs JSON") },
                     minLines = 5,
                     maxLines = 10,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors()
+                    shape = StudioTextAreaShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = jsonFieldInteraction,
+                            cornerRadius = 16.dp,
+                            hasLabel = true
+                        ),
+                    colors = studioTextFieldColors(
+                        isFilled = jsonInput.isNotBlank(),
+                        interactionSource = jsonFieldInteraction
+                    )
                 )
             },
             confirmButton = {
                 Button(
                     onClick = { if (onImportJson(jsonInput)) showImportDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
-                ) { Text("Import") }
+                    shape = StudioButtonShape,
+                    colors = studioPrimaryButtonColors(),
+                    elevation = studioButtonElevation()
+                ) { Text("Import", fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
-                TextButton(onClick = { showImportDialog = false }) { Text("Cancel", color = TextSecondary) }
+                TextButton(
+                    onClick = { showImportDialog = false },
+                    shape = StudioButtonCompactShape,
+                    colors = studioTextButtonColors(TextSecondary)
+                ) { Text("Cancel") }
             }
         )
     }
@@ -1078,15 +1437,21 @@ fun CreateScreen(
                         clipboard.setText(AnnotatedString(exportedJson))
                         showExportDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
+                    shape = StudioButtonShape,
+                    colors = studioPrimaryButtonColors(),
+                    elevation = studioButtonElevation()
                 ) {
                     Icon(Icons.Filled.ContentCopy, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Copy")
+                    Text("Copy", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showExportDialog = false }) { Text("Close", color = TextSecondary) }
+                TextButton(
+                    onClick = { showExportDialog = false },
+                    shape = StudioButtonCompactShape,
+                    colors = studioTextButtonColors(TextSecondary)
+                ) { Text("Close") }
             }
         )
     }
@@ -1355,55 +1720,108 @@ private fun GenerationStudioCard(
         ) {
             if (gen.isActive) {
                 if (supportsPause) {
-                    OutlinedButton(onClick = onPause, shape = RoundedCornerShape(11.dp)) {
+                    val pauseInteraction = remember { MutableInteractionSource() }
+                    OutlinedButton(
+                        onClick = onPause,
+                        interactionSource = pauseInteraction,
+                        shape = StudioButtonShape,
+                        colors = studioOutlinedButtonColors(contentColor = TextPrimary),
+                        border = studioInteractiveBorder(interactionSource = pauseInteraction)
+                    ) {
                         Icon(Icons.Filled.Pause, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Pause")
+                        Spacer(Modifier.width(5.dp))
+                        Text("Pause", fontWeight = FontWeight.SemiBold)
                     }
                 }
+                val stopActiveInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = onStop,
-                    shape = RoundedCornerShape(11.dp),
-                    border = BorderStroke(1.dp, AccentRose.copy(alpha = 0.5f))
+                    interactionSource = stopActiveInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioOutlinedButtonColors(
+                        contentColor = AccentRose,
+                        containerColor = AccentRose.copy(alpha = 0.10f)
+                    ),
+                    border = studioInteractiveBorder(
+                        accent = AccentRose,
+                        interactionSource = stopActiveInteraction,
+                        defaultAlpha = 0.52f
+                    )
                 ) {
-                    Icon(Icons.Filled.Stop, null, Modifier.size(16.dp), tint = AccentRose)
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (supportsPause) "Stop" else "Cancel", color = AccentRose)
+                    Icon(Icons.Filled.Stop, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (supportsPause) "Stop" else "Cancel", fontWeight = FontWeight.SemiBold)
                 }
             } else if (gen.status == "paused" && supportsPause) {
+                val resumeInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onResume,
-                    shape = RoundedCornerShape(11.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
+                    interactionSource = resumeInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioPrimaryButtonColors(),
+                    elevation = studioButtonElevation(),
+                    border = studioFilledButtonBorder(interactionSource = resumeInteraction)
                 ) {
                     Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Resume")
+                    Spacer(Modifier.width(5.dp))
+                    Text("Resume", fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = onStop, shape = RoundedCornerShape(11.dp)) {
-                    Text("Stop", color = AccentRose)
+                val stopPausedInteraction = remember { MutableInteractionSource() }
+                OutlinedButton(
+                    onClick = onStop,
+                    interactionSource = stopPausedInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioOutlinedButtonColors(
+                        contentColor = AccentRose,
+                        containerColor = AccentRose.copy(alpha = 0.10f)
+                    ),
+                    border = studioInteractiveBorder(
+                        accent = AccentRose,
+                        interactionSource = stopPausedInteraction,
+                        defaultAlpha = 0.52f
+                    )
+                ) {
+                    Text("Stop", fontWeight = FontWeight.SemiBold)
                 }
             }
 
             if (!gen.isScoreOnly && (gen.status == "complete" || gen.generatedAudioSeconds > 0.5)) {
+                val listenInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onListen,
-                    shape = RoundedCornerShape(11.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald)
+                    interactionSource = listenInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioSuccessButtonColors(),
+                    elevation = studioButtonElevation(),
+                    border = studioFilledButtonBorder(interactionSource = listenInteraction)
                 ) {
                     Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text("Listen", fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = onDownload, shape = RoundedCornerShape(11.dp)) {
+                val saveInteraction = remember { MutableInteractionSource() }
+                OutlinedButton(
+                    onClick = onDownload,
+                    interactionSource = saveInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioOutlinedButtonColors(contentColor = TextPrimary),
+                    border = studioInteractiveBorder(interactionSource = saveInteraction)
+                ) {
                     Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (gen.autoDownloadState == "saved") "Re-save" else "Save", color = TextPrimary)
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (gen.autoDownloadState == "saved") "Re-save" else "Save", fontWeight = FontWeight.SemiBold)
                 }
-                OutlinedButton(onClick = onShare, shape = RoundedCornerShape(11.dp)) {
+                val shareInteraction = remember { MutableInteractionSource() }
+                OutlinedButton(
+                    onClick = onShare,
+                    interactionSource = shareInteraction,
+                    shape = StudioButtonShape,
+                    colors = studioOutlinedButtonColors(contentColor = TextPrimary),
+                    border = studioInteractiveBorder(interactionSource = shareInteraction)
+                ) {
                     Icon(Icons.Filled.Share, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Share", color = TextPrimary)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Share", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1445,8 +1863,17 @@ private fun SmallStepper(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onDec, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Filled.Remove, null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+            IconButton(
+                onClick = onDec,
+                colors = studioIconButtonColors(
+                    contentColor = TextPrimary,
+                    containerColor = StudioSurfaceHigh.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            ) {
+                Icon(Icons.Filled.Remove, null, modifier = Modifier.size(16.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
@@ -1457,8 +1884,17 @@ private fun SmallStepper(
                     fontWeight = FontWeight.Bold
                 )
             }
-            IconButton(onClick = onInc, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Filled.Add, null, tint = TextPrimary, modifier = Modifier.size(16.dp))
+            IconButton(
+                onClick = onInc,
+                colors = studioIconButtonColors(
+                    contentColor = TextPrimary,
+                    containerColor = StudioSurfaceHigh.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            ) {
+                Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -1476,7 +1912,12 @@ private fun MiniToggle(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Text(title, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
             Text(subtitle, color = TextSecondary, style = MaterialTheme.typography.bodySmall)
         }

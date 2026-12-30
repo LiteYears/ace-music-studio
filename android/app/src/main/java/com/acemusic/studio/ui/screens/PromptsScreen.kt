@@ -3,6 +3,7 @@ package com.acemusic.studio.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,8 +63,22 @@ import com.acemusic.studio.data.HipHopPreset
 import com.acemusic.studio.data.SavedPrompt
 import com.acemusic.studio.ui.components.HipHopBeatStudioDeck
 import com.acemusic.studio.ui.components.StatusPillBadge
+import com.acemusic.studio.ui.components.StudioButtonCompactShape
+import com.acemusic.studio.ui.components.StudioButtonContentPadding
+import com.acemusic.studio.ui.components.StudioButtonShape
+import com.acemusic.studio.ui.components.StudioInputShape
 import com.acemusic.studio.ui.components.StudioPanel
+import com.acemusic.studio.ui.components.StudioSearchFieldShape
 import com.acemusic.studio.ui.components.StudioSegmentedControl
+import com.acemusic.studio.ui.components.StudioTextAreaShape
+import com.acemusic.studio.ui.components.studioButtonElevation
+import com.acemusic.studio.ui.components.studioFilledButtonBorder
+import com.acemusic.studio.ui.components.studioIconButtonColors
+import com.acemusic.studio.ui.components.studioInputFocusRing
+import com.acemusic.studio.ui.components.studioInteractiveBorder
+import com.acemusic.studio.ui.components.studioOutlinedButtonColors
+import com.acemusic.studio.ui.components.studioPrimaryButtonColors
+import com.acemusic.studio.ui.components.studioTextButtonColors
 import com.acemusic.studio.ui.components.studioTextFieldColors
 import com.acemusic.studio.ui.theme.AccentAmber
 import com.acemusic.studio.ui.theme.AccentCoral
@@ -126,13 +141,18 @@ fun PromptsScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
         // Editorial Creative Studio Banner
-        StudioPanel(contentPadding = 0.dp, shadowElevation = 10.dp, glowColor = AccentAmber.copy(alpha = 0.25f)) {
+        StudioPanel(
+            contentPadding = 0.dp,
+            verticalSpacing = 0.dp,
+            shadowElevation = 10.dp,
+            glowColor = AccentAmber.copy(alpha = 0.25f)
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(104.dp)
+                    .height(124.dp)
             ) {
                 Image(
                     painter = painterResource(R.drawable.beat_lab_banner),
@@ -156,7 +176,12 @@ fun PromptsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         StatusPillBadge(label = "CREATIVE STUDIO", color = AccentCoral, showDot = true)
                         Text(
                             text = "Sound Lab & Prompts",
@@ -171,27 +196,29 @@ fun PromptsScreen(
                             color = TextSecondary
                         )
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
                         AssistChip(
                             onClick = onDice,
                             leadingIcon = { Icon(Icons.Filled.Casino, null, Modifier.size(15.dp), tint = AccentAmber) },
                             label = { Text("Dice", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
                             colors = AssistChipDefaults.assistChipColors(containerColor = Color(0xCC13141C)),
-                            border = BorderStroke(0.75.dp, AccentAmber.copy(alpha = 0.4f))
+                            border = BorderStroke(0.75.dp, AccentAmber.copy(alpha = 0.4f)),
+                            modifier = Modifier.height(34.dp)
                         )
                         AssistChip(
                             onClick = { showCreateDialog = true },
                             leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(15.dp), tint = AccentCoral) },
                             label = { Text("Save", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
                             colors = AssistChipDefaults.assistChipColors(containerColor = Color(0xCC13141C)),
-                            border = BorderStroke(0.75.dp, AccentCoral.copy(alpha = 0.4f))
+                            border = BorderStroke(0.75.dp, AccentCoral.copy(alpha = 0.4f)),
+                            modifier = Modifier.height(34.dp)
                         )
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         StudioSegmentedControl(
             options = listOf(
                 "lab" to "Beat Lab",
@@ -203,14 +230,14 @@ fun PromptsScreen(
             accentColor = AccentCoral
         )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
         when (activeTab) {
             "lab" -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 132.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 140.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
                         HipHopBeatStudioDeck(
@@ -232,10 +259,15 @@ fun PromptsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary
                                 )
+                                val openCreateInteraction = remember { MutableInteractionSource() }
                                 Button(
                                     onClick = { onUsePrompt(ui.draft.caption, ui.draft.lyrics, ui.draft.language) },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
+                                    interactionSource = openCreateInteraction,
+                                    shape = StudioButtonShape,
+                                    colors = studioPrimaryButtonColors(),
+                                    elevation = studioButtonElevation(),
+                                    border = studioFilledButtonBorder(interactionSource = openCreateInteraction),
+                                    contentPadding = StudioButtonContentPadding
                                 ) {
                                     Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -248,25 +280,47 @@ fun PromptsScreen(
             }
 
             "examples" -> {
+                val exSearchInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search genre, instrument, mood, lyrics...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
+                    interactionSource = exSearchInteraction,
+                    placeholder = {
+                        Text(
+                            "Search genre, instrument, mood, lyrics...",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(18.dp)) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Filled.Close, "Clear", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            IconButton(
+                                onClick = { query = "" },
+                                colors = studioIconButtonColors(contentColor = TextSecondary),
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(Icons.Filled.Close, "Clear", modifier = Modifier.size(16.dp))
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(13.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors(container = StudioSurface)
+                    shape = StudioSearchFieldShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = exSearchInteraction,
+                            cornerRadius = 15.dp,
+                            hasLabel = false
+                        ),
+                    colors = studioTextFieldColors(
+                        container = StudioSurface,
+                        isFilled = query.isNotBlank(),
+                        interactionSource = exSearchInteraction
+                    )
                 )
-                Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(languages) { lang ->
                         FilterChip(
                             selected = selectedLang == lang,
@@ -279,11 +333,11 @@ fun PromptsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 132.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 140.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(filteredExamples, key = { it.id }) { item ->
                         StudioPanel {
@@ -297,7 +351,9 @@ fun PromptsScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = TextPrimary,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
                                 )
                                 StatusPillBadge(
                                     label = "${item.family} · ${item.language}".trim(' ', '·').uppercase(),
@@ -315,6 +371,7 @@ fun PromptsScreen(
                                 StatusPillBadge(label = "INCLUDES LYRICS", color = AccentCoral)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val useExInteraction = remember { MutableInteractionSource() }
                                 Button(
                                     onClick = {
                                         onUsePrompt(
@@ -323,11 +380,16 @@ fun PromptsScreen(
                                             item.language.takeUnless { it == "instrumental" }.orEmpty()
                                         )
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral),
-                                    shape = RoundedCornerShape(11.dp)
+                                    interactionSource = useExInteraction,
+                                    colors = studioPrimaryButtonColors(),
+                                    elevation = studioButtonElevation(),
+                                    border = studioFilledButtonBorder(interactionSource = useExInteraction),
+                                    shape = StudioButtonShape,
+                                    contentPadding = StudioButtonContentPadding
                                 ) {
                                     Text("Use in Create", fontWeight = FontWeight.SemiBold)
                                 }
+                                val bookmarkInteraction = remember { MutableInteractionSource() }
                                 OutlinedButton(
                                     onClick = {
                                         onSavePrompt(
@@ -338,10 +400,13 @@ fun PromptsScreen(
                                             item.style
                                         )
                                     },
-                                    shape = RoundedCornerShape(11.dp),
-                                    border = BorderStroke(1.dp, StudioBorder)
+                                    interactionSource = bookmarkInteraction,
+                                    shape = StudioButtonShape,
+                                    colors = studioOutlinedButtonColors(contentColor = TextPrimary),
+                                    border = studioInteractiveBorder(interactionSource = bookmarkInteraction),
+                                    contentPadding = StudioButtonContentPadding
                                 ) {
-                                    Text("Bookmark", color = TextPrimary)
+                                    Text("Bookmark", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -350,22 +415,40 @@ fun PromptsScreen(
             }
 
             else -> {
+                val savedSearchInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search your saved prompts...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
+                    interactionSource = savedSearchInteraction,
+                    placeholder = {
+                        Text(
+                            "Search your saved prompts...",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(18.dp)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(13.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors(container = StudioSurface)
+                    shape = StudioSearchFieldShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = savedSearchInteraction,
+                            cornerRadius = 15.dp,
+                            hasLabel = false
+                        ),
+                    colors = studioTextFieldColors(
+                        container = StudioSurface,
+                        isFilled = query.isNotBlank(),
+                        interactionSource = savedSearchInteraction
+                    )
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 if (filteredMine.isEmpty()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 48.dp),
+                            .padding(top = 48.dp, start = 24.dp, end = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("No saved prompts yet", color = TextPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -379,8 +462,8 @@ fun PromptsScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 132.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 140.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(filteredMine, key = { it.id }) { p ->
                             StudioPanel {
@@ -390,13 +473,21 @@ fun PromptsScreen(
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = TextPrimary,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 8.dp)
                                     )
-                                    IconButton(onClick = { editingPrompt = p }) {
-                                        Icon(Icons.Filled.Edit, "Edit", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                                    IconButton(
+                                        onClick = { editingPrompt = p },
+                                        colors = studioIconButtonColors(contentColor = TextSecondary)
+                                    ) {
+                                        Icon(Icons.Filled.Edit, "Edit", modifier = Modifier.size(18.dp))
                                     }
-                                    IconButton(onClick = { onDeletePrompt(p.id) }) {
-                                        Icon(Icons.Filled.Delete, "Delete", tint = AccentRose, modifier = Modifier.size(18.dp))
+                                    IconButton(
+                                        onClick = { onDeletePrompt(p.id) },
+                                        colors = studioIconButtonColors(contentColor = AccentRose.copy(alpha = 0.85f))
+                                    ) {
+                                        Icon(Icons.Filled.Delete, "Delete", modifier = Modifier.size(18.dp))
                                     }
                                 }
                                 Text(
@@ -406,10 +497,15 @@ fun PromptsScreen(
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                val useSavedInteraction = remember { MutableInteractionSource() }
                                 Button(
                                     onClick = { onUsePrompt(p.caption, p.lyrics, p.language) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral),
-                                    shape = RoundedCornerShape(11.dp)
+                                    interactionSource = useSavedInteraction,
+                                    colors = studioPrimaryButtonColors(),
+                                    elevation = studioButtonElevation(),
+                                    border = studioFilledButtonBorder(interactionSource = useSavedInteraction),
+                                    shape = StudioButtonShape,
+                                    contentPadding = StudioButtonContentPadding
                                 ) {
                                     Text("Use in Create", fontWeight = FontWeight.SemiBold)
                                 }
@@ -468,47 +564,89 @@ private fun PromptEditorDialog(
         containerColor = StudioSurface,
         title = { Text(title, color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val nameInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
+                    interactionSource = nameInteraction,
                     label = { Text("Name") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors()
+                    shape = StudioInputShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = nameInteraction,
+                            cornerRadius = 14.dp,
+                            hasLabel = true
+                        ),
+                    colors = studioTextFieldColors(
+                        isFilled = name.isNotBlank(),
+                        interactionSource = nameInteraction
+                    )
                 )
+                val captionInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { caption = it },
+                    interactionSource = captionInteraction,
                     label = { Text("Style / Prompt") },
                     minLines = 3,
                     maxLines = 5,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors()
+                    shape = StudioTextAreaShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = captionInteraction,
+                            cornerRadius = 16.dp,
+                            hasLabel = true
+                        ),
+                    colors = studioTextFieldColors(
+                        isFilled = caption.isNotBlank(),
+                        interactionSource = captionInteraction
+                    )
                 )
+                val lyricsInteraction = remember { MutableInteractionSource() }
                 OutlinedTextField(
                     value = lyrics,
                     onValueChange = { lyrics = it },
+                    interactionSource = lyricsInteraction,
                     label = { Text("Lyrics (optional)") },
                     minLines = 2,
                     maxLines = 4,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = studioTextFieldColors()
+                    shape = StudioTextAreaShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .studioInputFocusRing(
+                            interactionSource = lyricsInteraction,
+                            accent = AccentAmber,
+                            cornerRadius = 16.dp,
+                            hasLabel = true
+                        ),
+                    colors = studioTextFieldColors(
+                        focusedBorder = AccentAmber,
+                        isFilled = lyrics.isNotBlank(),
+                        interactionSource = lyricsInteraction
+                    )
                 )
             }
         },
         confirmButton = {
+            val saveEnabled = caption.isNotBlank()
             Button(
                 onClick = { onConfirm(name, caption, lyrics) },
-                enabled = caption.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
-            ) { Text("Save") }
+                enabled = saveEnabled,
+                shape = StudioButtonShape,
+                colors = studioPrimaryButtonColors(),
+                elevation = studioButtonElevation()
+            ) { Text("Save", fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
+            TextButton(
+                onClick = onDismiss,
+                shape = StudioButtonCompactShape,
+                colors = studioTextButtonColors(TextSecondary)
+            ) { Text("Cancel") }
         }
     )
 }
