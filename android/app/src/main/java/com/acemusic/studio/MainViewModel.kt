@@ -182,7 +182,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val cachedCount = _ui.value.songs.size
-        logEvent("App started (v2.4.1) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
+        logEvent("App started (v${BuildConfig.VERSION_NAME}) · cached=$cachedCount · server=${settings.serverUrl.ifBlank { "<empty>" }}")
         if (settings.serverUrl.isNotBlank()) {
             connectAndSync(showToast = false)
         }
@@ -601,6 +601,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         emitMessage("Loaded: ${chosen.style}")
     }
 
+    fun applyHipHopPreset(preset: com.acemusic.studio.data.HipHopPreset) {
+        updateDraft {
+            it.copy(
+                caption = preset.caption,
+                lyrics = "",
+                bpm = preset.bpm.toString(),
+                keyscale = preset.key,
+                durationSeconds = preset.durationSec,
+                planCaption = ""
+            )
+        }
+        emitMessage("Loaded preset: ${preset.title} (${preset.bpm} BPM)")
+    }
+
+    fun toggleBeatBlock(block: com.acemusic.studio.data.BeatBuildingBlock) {
+        updateDraft {
+            it.copy(
+                caption = com.acemusic.studio.data.HipHopStudioData.toggleBlockInCaption(it.caption, block)
+            )
+        }
+    }
+
     fun exportDraftJson(): String {
         val d = _ui.value.draft
         val resolvedSeed = d.seed.toLongOrNull() ?: Random.nextLong(1L, 2_147_483_647L).also {
@@ -979,6 +1001,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         JobMonitorWorker.cancel(getApplication(), sessionId)
                         val gen = _ui.value.generation
                         refreshLibrary(reset = true)
+                        refreshQuota(showToast = false)
                         when (page.status) {
                             "complete" -> {
                                 if (!gen.isScoreOnly && settings.autoDownloadOnComplete && lastAutoDownloadedId != sessionId) {
@@ -1111,7 +1134,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Playback, Download & Share ----
 
-    fun playSong(songId: String, title: String, coverPath: String? = null) {
+    fun playSong(
+        songId: String,
+        title: String,
+        coverPath: String? = null,
+        caption: String = "",
+        status: String = "complete",
+        seed: Long? = null
+    ) {
         val fmt = _ui.value.downloadFormat
         val localPath = _ui.value.downloadedMap[songId] ?: settings.getDownloadedMap()[songId]
         val localFile = localPath?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
@@ -1124,20 +1154,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 QueueTrack(
                     id = s.id,
                     title = s.title,
+                    caption = s.caption,
+                    status = s.status,
+                    seed = s.seed,
                     localPath = lf?.absolutePath,
                     remoteUrl = api.audioUrl(s.id, fmt),
                     coverUrl = api.coverUrl(s.id, s.coverPath),
                     isOffline = settings.preferOfflinePlayback && lf != null
                 )
             }
+        val matched = _ui.value.songs.firstOrNull { it.id == songId }
         player.play(
             songId = songId,
             title = title,
             url = remoteUrl,
-            coverUrl = api.coverUrl(songId, coverPath),
+            coverUrl = api.coverUrl(songId, coverPath ?: matched?.coverPath),
             localFile = localFile,
             preferOffline = settings.preferOfflinePlayback,
-            queueTracks = if (queue.any { it.id == songId }) queue else null
+            queueTracks = if (queue.any { it.id == songId }) queue else null,
+            caption = caption.ifBlank { matched?.caption.orEmpty() },
+            status = status.ifBlank { matched?.status ?: "complete" },
+            seed = seed ?: matched?.seed
         )
     }
 

@@ -1,6 +1,15 @@
 package com.acemusic.studio.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -33,13 +41,13 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -52,21 +60,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
-import coil.compose.AsyncImage
 import com.acemusic.studio.player.PlayerState
 import com.acemusic.studio.ui.theme.AccentAmber
+import com.acemusic.studio.ui.theme.AccentCoral
+import com.acemusic.studio.ui.theme.AccentCoralDeep
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
-import com.acemusic.studio.ui.theme.AccentViolet
+import com.acemusic.studio.ui.theme.StudioBg
 import com.acemusic.studio.ui.theme.StudioBorder
+import com.acemusic.studio.ui.theme.StudioBorderLight
 import com.acemusic.studio.ui.theme.StudioSurface
 import com.acemusic.studio.ui.theme.StudioSurfaceHigh
+import com.acemusic.studio.ui.theme.StudioSurfaceHighest
+import com.acemusic.studio.ui.theme.StudioSurfaceLow
 import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
 
@@ -83,153 +97,185 @@ fun MiniPlayerBar(
     onStreamFallback: () -> Unit = onRetry,
     modifier: Modifier = Modifier
 ) {
-    if (state.songId == null) return
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clickable(onClick = onExpand),
-        color = StudioSurfaceHigh,
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-        tonalElevation = 0.dp,
-        shadowElevation = 12.dp
+    AnimatedVisibility(
+        visible = state.songId != null,
+        enter = slideInVertically { it / 2 } + fadeIn(),
+        exit = slideOutVertically { it / 2 } + fadeOut()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
+        val id = state.songId ?: return@AnimatedVisibility
+        val progress = if (state.durationMs > 0L) {
+            (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = AccentCoral.copy(alpha = 0.25f))
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(StudioSurfaceHighest, StudioSurfaceHigh)
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(StudioBorderLight.copy(alpha = 0.7f), StudioBorder)
+                    ),
+                    shape = RoundedCornerShape(18.dp)
+                )
+                .clickable(onClick = onExpand)
+        ) {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(StudioSurface),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 6.dp, top = 9.dp, bottom = 7.dp)
                 ) {
-                    if (!state.coverUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = state.coverUrl,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            tint = AccentViolet,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = state.title.ifBlank { "Now Playing" },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (state.isOffline) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Filled.OfflinePin,
-                                contentDescription = "Offline",
-                                tint = AccentEmerald,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                    if (state.error != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    AlbumArtwork(
+                        songId = id,
+                        title = state.title,
+                        caption = state.caption,
+                        status = state.status,
+                        seed = state.seed,
+                        coverUrl = state.coverUrl,
+                        size = 44.dp,
+                        cornerRadius = 11.dp,
+                        showOverlayLabel = false
+                    )
+                    Spacer(Modifier.width(11.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (state.isPlaying) {
+                                AnimatedEqualizer(
+                                    isPlaying = true,
+                                    color = AccentCoral,
+                                    modifier = Modifier.height(12.dp)
+                                )
+                            }
                             Text(
-                                text = state.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AccentRose,
+                                text = state.title.ifBlank { "Now Playing" },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            TextButton(onClick = if (state.canStreamFallback) onStreamFallback else onRetry) {
-                                Text(
-                                    if (state.canStreamFallback) "Stream" else "Retry",
-                                    color = AccentAmber,
-                                    style = MaterialTheme.typography.labelSmall
+                            if (state.isOffline) {
+                                Icon(
+                                    imageVector = Icons.Filled.OfflinePin,
+                                    contentDescription = "Offline",
+                                    tint = AccentEmerald,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
+                        if (state.error != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = state.error,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AccentRose,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                TextButton(
+                                    onClick = if (state.canStreamFallback) onStreamFallback else onRetry
+                                ) {
+                                    Text(
+                                        if (state.canStreamFallback) "Stream" else "Retry",
+                                        color = AccentAmber,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "${formatMs(state.positionMs)} / ${formatMs(state.durationMs)}" +
+                                    if (state.isOffline) " · Offline" else " · Streaming",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+
+                    if (state.isBuffering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(horizontal = 10.dp)
+                                .size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentCoral
+                        )
                     } else {
-                        Text(
-                            text = "${formatMs(state.positionMs)} / ${formatMs(state.durationMs)}" +
-                                if (state.isOffline) " · Offline" else " · Streaming",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
+                        StudioPressable(onClick = onTogglePlay) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(listOf(AccentCoral, AccentCoralDeep))
+                                    )
+                                    .clickable(onClick = onTogglePlay),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(
+                                    targetState = state.isPlaying,
+                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                    label = "miniPlayIcon"
+                                ) { playing ->
+                                    Icon(
+                                        imageVector = if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                        contentDescription = "Play/Pause",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
 
-                if (state.isBuffering) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = AccentViolet
-                    )
-                } else {
-                    IconButton(onClick = onTogglePlay) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
                         Icon(
-                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = AccentViolet
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close player",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
 
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Close player",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            if (state.durationMs > 0L) {
-                if (!state.isOffline && state.bufferedFraction < 0.99f) {
-                    LinearProgressIndicator(
-                        progress = { state.bufferedFraction },
+                // Slim sleek progress bar anchored to bottom edge of mini-player
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(StudioSurfaceLow)
+                ) {
+                    if (!state.isOffline && state.bufferedFraction > 0.01f && state.bufferedFraction < 0.99f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(state.bufferedFraction.coerceIn(0f, 1f))
+                                .height(3.dp)
+                                .background(AccentCoral.copy(alpha = 0.28f))
+                        )
+                    }
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = AccentViolet.copy(alpha = 0.35f),
-                        trackColor = StudioBorder
+                            .fillMaxWidth(progress)
+                            .height(3.dp)
+                            .background(
+                                Brush.horizontalGradient(listOf(AccentCoral, AccentAmber))
+                            )
                     )
                 }
-                Slider(
-                    value = state.positionMs.toFloat().coerceIn(0f, state.durationMs.toFloat()),
-                    onValueChange = {
-                        onSeekStart()
-                        onSeekPreview(it.toLong())
-                    },
-                    onValueChangeFinished = {
-                        onSeekCommit(state.positionMs)
-                    },
-                    valueRange = 0f..state.durationMs.toFloat(),
-                    modifier = Modifier.height(22.dp),
-                    colors = SliderDefaults.colors(
-                        thumbColor = AccentViolet,
-                        activeTrackColor = AccentViolet,
-                        inactiveTrackColor = StudioBorder
-                    )
-                )
             }
         }
     }
@@ -259,81 +305,107 @@ fun NowPlayingSheet(
     onShare: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val id = state.songId ?: return
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = StudioSurface
+        containerColor = StudioSurface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .width(42.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(StudioBorderLight)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(210.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(StudioSurfaceHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!state.coverUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = state.coverUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+            // 3D elevated hero album artwork with soft ambient aura
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(216.dp)
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    AccentCoral.copy(alpha = if (state.isPlaying) 0.28f else 0.14f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                AlbumArtwork(
+                    songId = id,
+                    title = state.title,
+                    caption = state.caption,
+                    status = state.status,
+                    seed = state.seed,
+                    coverUrl = state.coverUrl,
+                    size = 232.dp,
+                    cornerRadius = 26.dp,
+                    showOverlayLabel = true,
+                    modifier = Modifier.shadow(
+                        elevation = 22.dp,
+                        shape = RoundedCornerShape(26.dp),
+                        ambientColor = Color.Black,
+                        spotColor = AccentCoral.copy(alpha = 0.4f)
                     )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        tint = AccentViolet,
-                        modifier = Modifier.size(64.dp)
-                    )
-                }
+                )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(22.dp))
             Text(
                 text = state.title.ifBlank { "Untitled" },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
+                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(4.dp))
+            if (state.caption.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = state.caption,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (state.isOffline) AccentEmerald.copy(alpha = 0.16f) else AccentViolet.copy(alpha = 0.16f)
-                ) {
-                    Text(
-                        text = if (state.isOffline) "Offline Copy" else "Tunnel Stream",
-                        color = if (state.isOffline) AccentEmerald else AccentViolet,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                StatusPillBadge(
+                    label = if (state.isOffline) "OFFLINE COPY" else "TUNNEL STREAM",
+                    color = if (state.isOffline) AccentEmerald else AccentCoral,
+                    showDot = true,
+                    pulseDot = state.isPlaying
+                )
                 if (state.playbackSpeed != 1f) {
-                    Text(
-                        text = "${state.playbackSpeed}x",
-                        color = AccentAmber,
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    StatusPillBadge(label = "${state.playbackSpeed}x", color = AccentAmber)
                 }
             }
 
             if (state.error != null) {
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 Surface(
                     color = AccentRose.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.75.dp, AccentRose.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -348,7 +420,7 @@ fun NowPlayingSheet(
                         )
                         if (state.canStreamFallback) {
                             TextButton(onClick = onStreamFallback) {
-                                Text("Stream", color = AccentAmber)
+                                Text("Stream", color = AccentAmber, fontWeight = FontWeight.Bold)
                             }
                         } else {
                             IconButton(onClick = onRetry) {
@@ -372,20 +444,20 @@ fun NowPlayingSheet(
                 valueRange = 0f..state.durationMs.coerceAtLeast(1L).toFloat(),
                 enabled = state.durationMs > 0L,
                 colors = SliderDefaults.colors(
-                    thumbColor = AccentViolet,
-                    activeTrackColor = AccentViolet,
-                    inactiveTrackColor = StudioBorder
+                    thumbColor = TextPrimary,
+                    activeTrackColor = AccentCoral,
+                    inactiveTrackColor = StudioSurfaceHighest
                 )
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(formatMs(state.positionMs), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
-                Text(formatMs(state.durationMs), color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(formatMs(state.positionMs), color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                Text(formatMs(state.durationMs), color = TextSecondary, style = MaterialTheme.typography.labelSmall)
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -395,85 +467,102 @@ fun NowPlayingSheet(
                     Icon(
                         Icons.Filled.SkipPrevious,
                         contentDescription = "Previous",
-                        tint = if (state.hasPrev) TextPrimary else TextSecondary.copy(alpha = 0.4f),
-                        modifier = Modifier.size(30.dp)
+                        tint = if (state.hasPrev) TextPrimary else TextSecondary.copy(alpha = 0.35f),
+                        modifier = Modifier.size(32.dp)
                     )
                 }
                 IconButton(onClick = onSkipBack) {
-                    Icon(Icons.Filled.Replay10, contentDescription = "-10s", tint = TextPrimary)
+                    Icon(Icons.Filled.Replay10, contentDescription = "-10s", tint = TextPrimary, modifier = Modifier.size(26.dp))
                 }
-                FilledIconButton(
-                    onClick = onTogglePlay,
-                    modifier = Modifier.size(64.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = AccentViolet)
-                ) {
-                    if (state.isBuffering) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp)
-                        )
+                StudioPressable(onClick = onTogglePlay, scalePressed = 0.92f) {
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .shadow(16.dp, CircleShape, spotColor = AccentCoral.copy(alpha = 0.6f))
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(AccentCoral, AccentCoralDeep)))
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                            .clickable(onClick = onTogglePlay),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (state.isBuffering) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = "Play/Pause",
+                                tint = Color.White,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onSkipForward) {
-                    Icon(Icons.Filled.Forward10, contentDescription = "+10s", tint = TextPrimary)
+                    Icon(Icons.Filled.Forward10, contentDescription = "+10s", tint = TextPrimary, modifier = Modifier.size(26.dp))
                 }
                 IconButton(onClick = onNext, enabled = state.hasNext) {
                     Icon(
                         Icons.Filled.SkipNext,
                         contentDescription = "Next",
-                        tint = if (state.hasNext) TextPrimary else TextSecondary.copy(alpha = 0.4f),
-                        modifier = Modifier.size(30.dp)
+                        tint = if (state.hasNext) TextPrimary else TextSecondary.copy(alpha = 0.35f),
+                        modifier = Modifier.size(32.dp)
                     )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+            Spacer(Modifier.height(18.dp))
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = StudioSurfaceLow,
+                border = BorderStroke(1.dp, StudioBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                IconButton(onClick = onCycleRepeat) {
-                    val icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
-                    val tint = if (state.repeatMode == Player.REPEAT_MODE_OFF) TextSecondary else AccentViolet
-                    Icon(icon, contentDescription = "Repeat", tint = tint)
-                }
-                AssistChip(
-                    onClick = onCycleSpeed,
-                    label = { Text("${state.playbackSpeed}x", color = TextPrimary) }
-                )
-                IconButton(onClick = onLike) {
-                    Icon(
-                        Icons.Filled.ThumbUp,
-                        contentDescription = "Like",
-                        tint = if (rating == 1) AccentEmerald else TextSecondary
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onCycleRepeat) {
+                        val icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
+                        val tint = if (state.repeatMode == Player.REPEAT_MODE_OFF) TextSecondary else AccentCoral
+                        Icon(icon, contentDescription = "Repeat", tint = tint)
+                    }
+                    AssistChip(
+                        onClick = onCycleSpeed,
+                        label = { Text("${state.playbackSpeed}x", color = TextPrimary, fontWeight = FontWeight.SemiBold) },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = StudioSurfaceHigh),
+                        border = BorderStroke(0.75.dp, StudioBorder)
                     )
-                }
-                IconButton(onClick = onDislike) {
-                    Icon(
-                        Icons.Filled.ThumbDown,
-                        contentDescription = "Dislike",
-                        tint = if (rating == -1) AccentRose else TextSecondary
-                    )
-                }
-                IconButton(onClick = onDownload) {
-                    Icon(
-                        Icons.Filled.Download,
-                        contentDescription = "Download",
-                        tint = if (state.isOffline) AccentEmerald else TextPrimary
-                    )
-                }
-                IconButton(onClick = onShare) {
-                    Icon(Icons.Filled.Share, contentDescription = "Share", tint = TextPrimary)
+                    IconButton(onClick = onLike) {
+                        Icon(
+                            Icons.Filled.ThumbUp,
+                            contentDescription = "Like",
+                            tint = if (rating == 1) AccentEmerald else TextSecondary
+                        )
+                    }
+                    IconButton(onClick = onDislike) {
+                        Icon(
+                            Icons.Filled.ThumbDown,
+                            contentDescription = "Dislike",
+                            tint = if (rating == -1) AccentRose else TextSecondary
+                        )
+                    }
+                    IconButton(onClick = onDownload) {
+                        Icon(
+                            Icons.Filled.Download,
+                            contentDescription = "Download",
+                            tint = if (state.isOffline) AccentEmerald else TextPrimary
+                        )
+                    }
+                    IconButton(onClick = onShare) {
+                        Icon(Icons.Filled.Share, contentDescription = "Share", tint = TextPrimary)
+                    }
                 }
             }
         }

@@ -1,6 +1,12 @@
 package com.acemusic.studio.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,21 +24,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -41,22 +48,21 @@ import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,30 +75,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.acemusic.studio.MainUiState
+import com.acemusic.studio.R
 import com.acemusic.studio.data.DownloadTaskState
 import com.acemusic.studio.data.RetakeRequest
 import com.acemusic.studio.data.SongDetail
 import com.acemusic.studio.data.SongItem
 import com.acemusic.studio.player.AudioDownloader
 import com.acemusic.studio.player.PlayerState
+import com.acemusic.studio.ui.components.AlbumArtwork
+import com.acemusic.studio.ui.components.AnimatedEqualizer
+import com.acemusic.studio.ui.components.AnimatedStudioProgressBar
+import com.acemusic.studio.ui.components.StatusPillBadge
+import com.acemusic.studio.ui.components.StudioPanel
+import com.acemusic.studio.ui.components.StudioPressable
+import com.acemusic.studio.ui.components.StudioSegmentedControl
+import com.acemusic.studio.ui.components.TrackVisualState
+import com.acemusic.studio.ui.components.classifyTrackState
+import com.acemusic.studio.ui.components.studioTextFieldColors
 import com.acemusic.studio.ui.theme.AccentAmber
+import com.acemusic.studio.ui.theme.AccentCoral
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
-import com.acemusic.studio.ui.theme.AccentViolet
 import com.acemusic.studio.ui.theme.StudioBg
 import com.acemusic.studio.ui.theme.StudioBorder
+import com.acemusic.studio.ui.theme.StudioBorderLight
 import com.acemusic.studio.ui.theme.StudioSurface
 import com.acemusic.studio.ui.theme.StudioSurfaceHigh
+import com.acemusic.studio.ui.theme.StudioSurfaceLow
 import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
+import com.acemusic.studio.ui.theme.TextTertiary
 
 @Composable
 fun LibraryScreen(
@@ -128,15 +153,38 @@ fun LibraryScreen(
     onRetake: (sourceId: String, sourceTitle: String, req: RetakeRequest, label: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showCreateCollectionDialog by remember { mutableStateOf<String?>(null) } // "ws" or "pl"
+    var showCreateCollectionDialog by remember { mutableStateOf<String?>(null) }
     var pendingDeleteSong by remember { mutableStateOf<SongItem?>(null) }
+    var stateFilter by remember { mutableStateOf("all") } // all, complete, unfinished, offline
+
+    val counts = remember(ui.songs, ui.downloadedMap) {
+        var complete = 0
+        var unfinished = 0
+        var offline = 0
+        ui.songs.forEach { s ->
+            val st = classifyTrackState(s.status, s.seconds)
+            if (st == TrackVisualState.COMPLETE) complete++ else unfinished++
+            if (ui.downloadedMap.containsKey(s.id)) offline++
+        }
+        Triple(complete, unfinished, offline)
+    }
+
+    val displayedSongs = remember(ui.songs, ui.downloadedMap, stateFilter) {
+        when (stateFilter) {
+            "complete" -> ui.songs.filter { classifyTrackState(it.status, it.seconds) == TrackVisualState.COMPLETE }
+            "unfinished" -> ui.songs.filter { classifyTrackState(it.status, it.seconds) != TrackVisualState.COMPLETE }
+            "offline" -> ui.songs.filter { ui.downloadedMap.containsKey(it.id) }
+            else -> ui.songs
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
+        // Header Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -144,54 +192,109 @@ fun LibraryScreen(
         ) {
             Column {
                 Text(
-                    text = "Library",
+                    text = "Music Library",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
                 )
                 Text(
-                    text = "${ui.songs.size} loaded · ${ui.downloadedMap.size} offline",
+                    text = "${counts.first} mastered · ${counts.second} unfinished · ${counts.third} offline",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (ui.uploadingAudio) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = AccentAmber)
                 } else {
-                    IconButton(onClick = onUploadClick) {
-                        Icon(Icons.Filled.UploadFile, "Upload Audio", tint = AccentAmber)
+                    IconButton(
+                        onClick = onUploadClick,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(StudioSurfaceHigh)
+                            .border(0.75.dp, StudioBorder, CircleShape)
+                    ) {
+                        Icon(Icons.Filled.UploadFile, "Upload Audio", tint = AccentAmber, modifier = Modifier.size(18.dp))
                     }
                 }
-                IconButton(onClick = onRefresh) {
-                    Icon(Icons.Filled.Refresh, "Refresh Library", tint = TextPrimary)
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(StudioSurfaceHigh)
+                        .border(0.75.dp, StudioBorder, CircleShape)
+                ) {
+                    Icon(Icons.Filled.Refresh, "Refresh Library", tint = TextPrimary, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
-        // Download Progress Banner
-        if (activeDownload != null) {
-            Spacer(Modifier.height(8.dp))
-            Card(
-                colors = CardDefaults.cardColors(containerColor = StudioSurfaceHigh),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        // Mini KPI Metrics Strip
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LibraryStatCard(
+                label = "Completed",
+                value = counts.first.toString(),
+                accent = AccentEmerald,
+                selected = stateFilter == "complete",
+                onClick = { stateFilter = if (stateFilter == "complete") "all" else "complete" },
+                modifier = Modifier.weight(1f)
+            )
+            LibraryStatCard(
+                label = "Unfinished",
+                value = counts.second.toString(),
+                accent = AccentAmber,
+                selected = stateFilter == "unfinished",
+                onClick = { stateFilter = if (stateFilter == "unfinished") "all" else "unfinished" },
+                modifier = Modifier.weight(1f)
+            )
+            LibraryStatCard(
+                label = "Offline",
+                value = counts.third.toString(),
+                accent = AccentCoral,
+                selected = stateFilter == "offline",
+                onClick = { stateFilter = if (stateFilter == "offline") "all" else "offline" },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Active Download Banner
+        AnimatedVisibility(
+            visible = activeDownload != null,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            activeDownload?.let { dl ->
+                Spacer(Modifier.height(10.dp))
+                val dlColor = when (dl.status) {
+                    "saved" -> AccentEmerald
+                    "failed" -> AccentRose
+                    else -> AccentAmber
+                }
+                StudioPanel(
+                    containerColor = StudioSurfaceHigh,
+                    glowColor = dlColor.copy(alpha = 0.4f),
+                    contentPadding = 12.dp
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
-                            text = when (activeDownload.status) {
-                                "saved" -> "Saved: ${activeDownload.title}"
-                                "failed" -> "Failed: ${activeDownload.error}"
-                                else -> "Downloading ${activeDownload.format.uppercase()}: ${activeDownload.title}"
+                            text = when (dl.status) {
+                                "saved" -> "Saved offline: ${dl.title}"
+                                "failed" -> "Download failed: ${dl.error}"
+                                else -> "Downloading ${dl.format.uppercase()} · ${dl.title}"
                             },
-                            color = when (activeDownload.status) {
-                                "saved" -> AccentEmerald
-                                "failed" -> AccentRose
-                                else -> AccentAmber
-                            },
+                            color = dlColor,
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -200,17 +303,18 @@ fun LibraryScreen(
                             Text("Hide", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
                         }
                     }
-                    if (activeDownload.status == "downloading") {
-                        val frac = activeDownload.progressFraction
-                        if (frac != null) {
-                            LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(4.dp), color = AccentAmber)
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp), color = AccentAmber)
-                        }
+                    if (dl.status == "downloading") {
+                        AnimatedStudioProgressBar(
+                            progress = dl.progressFraction,
+                            color = AccentAmber,
+                            secondaryColor = AccentCoral,
+                            height = 5.dp,
+                            shimmer = true
+                        )
                         Text(
-                            text = "${AudioDownloader.formatBytes(activeDownload.bytesRead)}" +
-                                (activeDownload.totalBytes.takeIf { it > 0 }?.let { " / ${AudioDownloader.formatBytes(it)}" } ?: "") +
-                                (activeDownload.speedBytesPerSec.takeIf { it > 0 }?.let { " · ${AudioDownloader.formatBytes(it)}/s" } ?: ""),
+                            text = "${AudioDownloader.formatBytes(dl.bytesRead)}" +
+                                (dl.totalBytes.takeIf { it > 0 }?.let { " / ${AudioDownloader.formatBytes(it)}" } ?: "") +
+                                (dl.speedBytesPerSec.takeIf { it > 0 }?.let { " · ${AudioDownloader.formatBytes(it)}/s" } ?: ""),
                             color = TextSecondary,
                             style = MaterialTheme.typography.labelSmall
                         )
@@ -219,52 +323,40 @@ fun LibraryScreen(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = ui.libraryQuery,
             onValueChange = onQueryChange,
-            placeholder = { Text("Search songs, prompts, comments...", color = TextSecondary) },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = TextSecondary) },
+            placeholder = { Text("Search tracks, prompts, styles, notes...") },
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = TextSecondary, modifier = Modifier.size(18.dp)) },
             trailingIcon = {
-                TextButton(onClick = onSearch) { Text("Go", color = AccentViolet) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ui.libraryQuery.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange(""); onSearch() }, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Filled.Close, "Clear", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    TextButton(onClick = onSearch) { Text("Go", color = AccentCoral, fontWeight = FontWeight.Bold) }
+                }
             },
             singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                imeAction = androidx.compose.ui.text.input.ImeAction.Search
-            ),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                onSearch = { onSearch() }
-            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AccentViolet,
-                unfocusedBorderColor = StudioBorder,
-                focusedContainerColor = StudioSurface,
-                unfocusedContainerColor = StudioSurface,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary
-            )
+            colors = studioTextFieldColors(container = StudioSurface)
         )
 
         Spacer(Modifier.height(8.dp))
-        // Sort chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("newest" to "Newest", "oldest" to "Oldest", "liked" to "Liked").forEach { (k, label) ->
-                FilterChip(
-                    selected = ui.librarySort == k,
-                    onClick = { onSortChange(k) },
-                    label = { Text(label) }
-                )
-            }
-        }
+        StudioSegmentedControl(
+            options = listOf("newest" to "Newest", "oldest" to "Oldest", "liked" to "Liked"),
+            selectedKey = ui.librarySort,
+            onSelect = onSortChange,
+            accentColor = AccentCoral
+        )
 
         // Workspaces & Playlists filter strip
+        Spacer(Modifier.height(6.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -275,59 +367,100 @@ fun LibraryScreen(
             FilterChip(
                 selected = ui.selectedWorkspace == null && ui.selectedPlaylist == null,
                 onClick = { onSelectWorkspace(null) },
-                label = { Text("All") }
+                label = { Text("All") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = AccentCoral.copy(alpha = 0.2f),
+                    selectedLabelColor = TextPrimary
+                )
             )
             ui.libraryMeta.workspaces.filter { it.id != "default" || it.name.isNotBlank() }.forEach { ws ->
                 FilterChip(
                     selected = ui.selectedWorkspace == ws.id,
                     onClick = { onSelectWorkspace(ws.id) },
-                    label = { Text("WS: ${ws.name.ifBlank { ws.id }}") }
+                    label = { Text(ws.name.ifBlank { ws.id }) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AccentCoral.copy(alpha = 0.2f),
+                        selectedLabelColor = TextPrimary
+                    )
                 )
             }
             ui.libraryMeta.playlists.forEach { pl ->
                 FilterChip(
                     selected = ui.selectedPlaylist == pl.id,
                     onClick = { onSelectPlaylist(pl.id) },
-                    label = { Text("${pl.name} (${pl.songs.size})") }
+                    label = { Text("${pl.name} (${pl.songs.size})") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AccentAmber.copy(alpha = 0.2f),
+                        selectedLabelColor = TextPrimary
+                    )
                 )
             }
             AssistChip(
                 onClick = { showCreateCollectionDialog = "ws" },
-                leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(14.dp)) },
-                label = { Text("Workspace") }
+                leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(14.dp), tint = AccentCoral) },
+                label = { Text("Workspace", color = TextPrimary) },
+                colors = AssistChipDefaults.assistChipColors(containerColor = StudioSurface),
+                border = BorderStroke(0.75.dp, StudioBorder)
             )
             AssistChip(
                 onClick = { showCreateCollectionDialog = "pl" },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(14.dp)) },
-                label = { Text("Playlist") }
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(14.dp), tint = AccentAmber) },
+                label = { Text("Playlist", color = TextPrimary) },
+                colors = AssistChipDefaults.assistChipColors(containerColor = StudioSurface),
+                border = BorderStroke(0.75.dp, StudioBorder)
             )
         }
 
         ui.libraryError?.let { err ->
-            Spacer(Modifier.height(6.dp))
-            Text(err, color = AccentRose, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(4.dp))
+            StatusPillBadge(label = err, color = AccentAmber, showDot = true)
         }
 
-        Spacer(Modifier.height(6.dp))
-        if (ui.songs.isEmpty() && !ui.libraryLoading) {
+        Spacer(Modifier.height(8.dp))
+        if (displayedSongs.isEmpty() && !ui.libraryLoading) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 60.dp),
+                    .padding(top = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(Icons.Filled.LibraryMusic, null, tint = TextSecondary, modifier = Modifier.size(48.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("No songs found", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
-                Text("Generate a track in Create or upload an audio file.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Box(
+                    modifier = Modifier
+                        .size(152.dp)
+                        .clip(RoundedCornerShape(32.dp))
+                        .border(1.dp, StudioBorderLight.copy(alpha = 0.4f), RoundedCornerShape(32.dp))
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.library_vault_art),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = if (stateFilter == "all") "Your vault is empty" else "No $stateFilter tracks yet",
+                    color = TextPrimary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (stateFilter == "all") "Generate a beat in Create or upload audio to begin building your catalog."
+                    else "Tap the filter card above to view all tracks.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
+                contentPadding = PaddingValues(bottom = 132.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(ui.songs, key = { it.id }) { song ->
+                items(displayedSongs, key = { it.id }) { song ->
                     val isCurrent = playerState.songId == song.id
                     val isOffline = ui.downloadedMap.containsKey(song.id)
                     SongCard(
@@ -347,7 +480,7 @@ fun LibraryScreen(
                     )
                 }
 
-                if (ui.libraryHasMore) {
+                if (ui.libraryHasMore && stateFilter == "all") {
                     item {
                         Box(
                             modifier = Modifier
@@ -358,20 +491,26 @@ fun LibraryScreen(
                             OutlinedButton(
                                 onClick = onLoadMore,
                                 enabled = !ui.libraryLoading,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, StudioBorderLight)
                             ) {
                                 if (ui.libraryLoading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = AccentCoral)
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                Text("Load more songs", color = TextPrimary)
+                                Text("Load more tracks", color = TextPrimary)
                             }
                         }
                     }
                 } else if (ui.libraryLoading) {
                     item {
-                        Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = AccentViolet)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = AccentCoral)
                         }
                     }
                 }
@@ -385,14 +524,16 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { showCreateCollectionDialog = null },
             containerColor = StudioSurface,
-            title = { Text(if (kind == "ws") "New Workspace" else "New Playlist", color = TextPrimary) },
+            title = { Text(if (kind == "ws") "New Workspace" else "New Playlist", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = studioTextFieldColors()
                 )
             },
             confirmButton = {
@@ -402,7 +543,7 @@ fun LibraryScreen(
                         showCreateCollectionDialog = null
                     },
                     enabled = name.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
                 ) { Text("Create") }
             },
             dismissButton = {
@@ -416,8 +557,8 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteSong = null },
             containerColor = StudioSurface,
-            title = { Text("Delete song?", color = TextPrimary) },
-            text = { Text("Permanently remove \"${song.title}\" from the server library and playlists?", color = TextSecondary) },
+            title = { Text("Delete track?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("Permanently remove \"${song.title}\" from the library and playlists?", color = TextSecondary) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -437,6 +578,7 @@ fun LibraryScreen(
     ui.selectedSongDetail?.let { detail ->
         SongDetailSheet(
             detail = detail,
+            coverUrl = coverUrlBuilder(detail.id, detail.coverPath),
             isOffline = ui.downloadedMap.containsKey(detail.id),
             loading = ui.songDetailLoading,
             score = ui.selectedSongScore,
@@ -472,6 +614,43 @@ fun LibraryScreen(
 }
 
 @Composable
+private fun LibraryStatCard(
+    label: String,
+    value: String,
+    accent: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) accent.copy(alpha = 0.16f) else StudioSurface,
+        border = BorderStroke(
+            width = if (selected) 1.2.dp else 0.9.dp,
+            color = if (selected) accent.copy(alpha = 0.65f) else StudioBorder
+        ),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) accent else TextPrimary
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) TextPrimary else TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
 private fun SongCard(
     song: SongItem,
     coverUrl: String?,
@@ -485,57 +664,114 @@ private fun SongCard(
     onDelete: () -> Unit,
     onClick: () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = if (isCurrent) StudioSurfaceHigh else StudioSurface),
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+    val visualState = remember(song.status, song.seconds) {
+        classifyTrackState(song.status, song.seconds)
+    }
+    val isPlayable = visualState == TrackVisualState.COMPLETE || visualState == TrackVisualState.PARTIAL_STOPPED
+
+    val stateAccent = when (visualState) {
+        TrackVisualState.COMPLETE -> if (isCurrent) AccentCoral else AccentEmerald
+        TrackVisualState.GENERATING -> AccentCoral
+        TrackVisualState.QUEUED -> AccentAmber
+        TrackVisualState.PAUSED -> AccentAmber
+        TrackVisualState.PARTIAL_STOPPED -> AccentAmber
+        TrackVisualState.FAILED -> AccentRose
+    }
+
+    val stateLabel = when (visualState) {
+        TrackVisualState.COMPLETE -> null
+        TrackVisualState.GENERATING -> "GENERATING"
+        TrackVisualState.QUEUED -> "QUEUED"
+        TrackVisualState.PAUSED -> "PAUSED"
+        TrackVisualState.PARTIAL_STOPPED -> "PARTIAL"
+        TrackVisualState.FAILED -> if (song.status == "stopped") "STOPPED" else "FAILED"
+    }
+
+    val cardBg = when {
+        isCurrent -> StudioSurfaceHigh
+        visualState == TrackVisualState.COMPLETE -> StudioSurface
+        else -> StudioSurfaceLow
+    }
+
+    val borderCol = when {
+        isCurrent -> AccentCoral.copy(alpha = 0.65f)
+        visualState == TrackVisualState.FAILED -> AccentRose.copy(alpha = 0.35f)
+        visualState == TrackVisualState.GENERATING -> AccentCoral.copy(alpha = 0.45f)
+        visualState != TrackVisualState.COMPLETE -> AccentAmber.copy(alpha = 0.30f)
+        else -> StudioBorder
+    }
+
+    StudioPanel(
+        containerColor = cardBg,
+        borderColor = borderCol,
+        glowColor = when {
+            isCurrent -> AccentCoral.copy(alpha = 0.55f)
+            visualState == TrackVisualState.GENERATING -> AccentCoral.copy(alpha = 0.35f)
+            else -> null
+        },
+        shadowElevation = if (isCurrent) 10.dp else 4.dp,
+        contentPadding = 11.dp,
+        onClick = onClick
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Album Artwork (completed) OR Distinct Unfinished Status Visual
             Box(
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(StudioBorder)
-                    .clickable(onClick = onPlay),
+                    .size(62.dp)
+                    .then(if (isPlayable) Modifier.clickable(onClick = onPlay) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
-                if (!coverUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = coverUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(Icons.Filled.MusicNote, null, tint = AccentViolet)
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(StudioBg.copy(alpha = 0.35f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = "Play",
-                        tint = TextPrimary
-                    )
+                AlbumArtwork(
+                    songId = song.id,
+                    title = song.title,
+                    caption = song.caption,
+                    status = song.status,
+                    seconds = song.seconds,
+                    seed = song.seed,
+                    coverUrl = coverUrl,
+                    size = 62.dp,
+                    cornerRadius = 15.dp,
+                    showOverlayLabel = false
+                )
+                if (isPlayable) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xA607070A))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isPlaying) {
+                            AnimatedEqualizer(
+                                isPlaying = true,
+                                color = AccentCoral,
+                                modifier = Modifier.height(12.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Play",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = song.title.ifBlank { "Untitled" },
-                        color = TextPrimary,
+                        text = song.title.ifBlank { "Untitled Track" },
+                        color = if (visualState == TrackVisualState.FAILED) TextPrimary.copy(alpha = 0.72f) else TextPrimary,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -543,65 +779,129 @@ private fun SongCard(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isOffline) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Filled.OfflinePin, "Offline", tint = AccentEmerald, modifier = Modifier.size(14.dp))
+                        Icon(
+                            Icons.Filled.OfflinePin,
+                            contentDescription = "Offline",
+                            tint = AccentEmerald,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
+
                 Text(
-                    text = song.caption,
+                    text = song.caption.ifBlank { "No style description" },
                     color = TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val statusColor = when (song.status) {
-                    "complete" -> if (song.seconds > 0) AccentAmber else AccentEmerald
-                    "stopped" -> AccentAmber
-                    "failed" -> AccentRose
-                    "running", "queued", "created" -> AccentViolet
-                    else -> TextSecondary
-                }
-                Text(
-                    text = buildString {
-                        if (song.seconds > 0) append("${song.seconds.toInt()}s")
-                        else append(song.status)
-                        song.seed?.let { append(" · Seed $it") }
-                    },
-                    color = statusColor,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
 
-            IconButton(onClick = onLike, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    Icons.Filled.ThumbUp,
-                    "Like",
-                    tint = if (song.rating == 1) AccentEmerald else TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (stateLabel != null) {
+                        StatusPillBadge(
+                            label = stateLabel,
+                            color = stateAccent,
+                            showDot = true,
+                            pulseDot = visualState == TrackVisualState.GENERATING
+                        )
+                    }
+                    Text(
+                        text = buildString {
+                            if (song.seconds > 0.5) append(formatTrackDuration(song.seconds))
+                            song.seed?.let {
+                                if (isNotEmpty()) append(" · ")
+                                append("#${it.toString().takeLast(6)}")
+                            }
+                        }.ifBlank { if (visualState == TrackVisualState.COMPLETE) "Mastered" else "In progress" },
+                        color = if (visualState == TrackVisualState.COMPLETE) TextTertiary else stateAccent,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
-            IconButton(onClick = onDownload, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    Icons.Filled.Download,
-                    "Download",
-                    tint = if (isOffline) AccentEmerald else TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
+        }
+
+        // Animated progress shimmer strip for actively generating library items
+        if (visualState == TrackVisualState.GENERATING) {
+            AnimatedStudioProgressBar(
+                progress = null,
+                color = AccentCoral,
+                secondaryColor = AccentAmber,
+                height = 3.5.dp,
+                shimmer = true
+            )
+        }
+
+        // Clean bottom quick action strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onLike, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Filled.ThumbUp,
+                        "Like",
+                        tint = if (song.rating == 1) AccentEmerald else TextSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                if (isPlayable) {
+                    IconButton(onClick = onDownload, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Filled.Download,
+                            "Download",
+                            tint = if (isOffline) AccentEmerald else TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(onClick = onShare, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Filled.Share,
+                            "Share",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
-            IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.Share, "Share", tint = TextSecondary, modifier = Modifier.size(18.dp))
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Filled.Delete, "Delete", tint = AccentRose.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isPlayable) {
+                    Text(
+                        text = if (isPlaying) "Playing" else "Tap to edit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPlaying) AccentCoral else TextTertiary
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        "Delete",
+                        tint = AccentRose.copy(alpha = 0.78f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
+}
+
+private fun formatTrackDuration(seconds: Double): String {
+    val total = seconds.toInt().coerceAtLeast(0)
+    val m = total / 60
+    val s = total % 60
+    return if (m > 0) String.format("%d:%02d", m, s) else "${s}s"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SongDetailSheet(
     detail: SongDetail,
+    coverUrl: String?,
     isOffline: Boolean,
     loading: Boolean,
     score: String?,
@@ -633,47 +933,74 @@ private fun SongDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = StudioSurface
+        containerColor = StudioSurface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(42.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(StudioBorderLight)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text("Song Studio", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
-                if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            }
-
-            OutlinedTextField(
-                value = titleInput,
-                onValueChange = { titleInput = it },
-                label = { Text("Title") },
-                singleLine = true,
+            // Hero Artwork + Track Header
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = commentInput,
-                onValueChange = { commentInput = it },
-                label = { Text("Note / Comment") },
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { onSaveMeta(titleInput.trim(), commentInput.trim()) },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
-                ) { Text("Save Details") }
-                IconButton(onClick = onLike) {
-                    Icon(Icons.Filled.ThumbUp, "Like", tint = if (detail.rating == 1) AccentEmerald else TextSecondary)
+            ) {
+                AlbumArtwork(
+                    songId = detail.id,
+                    title = detail.title,
+                    caption = detail.caption,
+                    status = detail.status,
+                    seconds = detail.duration ?: 0.0,
+                    seed = detail.seed,
+                    coverUrl = coverUrl,
+                    size = 92.dp,
+                    cornerRadius = 18.dp,
+                    showOverlayLabel = false,
+                    modifier = Modifier.shadow(12.dp, RoundedCornerShape(18.dp))
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Song Studio", style = MaterialTheme.typography.labelSmall, color = AccentCoral, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = detail.title.ifBlank { "Untitled" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val st = classifyTrackState(detail.status, detail.duration ?: 0.0)
+                    StatusPillBadge(
+                        label = when (st) {
+                            TrackVisualState.COMPLETE -> if (isOffline) "COMPLETE · OFFLINE" else "COMPLETE"
+                            TrackVisualState.PARTIAL_STOPPED -> "PARTIAL"
+                            TrackVisualState.GENERATING -> "GENERATING"
+                            TrackVisualState.QUEUED -> "QUEUED"
+                            TrackVisualState.PAUSED -> "PAUSED"
+                            TrackVisualState.FAILED -> "FAILED"
+                        },
+                        color = when (st) {
+                            TrackVisualState.COMPLETE -> AccentEmerald
+                            TrackVisualState.FAILED -> AccentRose
+                            TrackVisualState.GENERATING -> AccentCoral
+                            else -> AccentAmber
+                        }
+                    )
                 }
-                IconButton(onClick = onDislike) {
-                    Icon(Icons.Filled.ThumbDown, "Dislike", tint = if (detail.rating == -1) AccentRose else TextSecondary)
-                }
+                if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = AccentCoral)
             }
 
             // Metadata chips
@@ -689,7 +1016,6 @@ private fun SongDetailSheet(
                 detail.keyscale?.let { MetaChip(it) }
                 detail.sampler?.let { MetaChip(it.uppercase()) }
                 detail.steps?.let { MetaChip("$it steps") }
-                if (isOffline) MetaChip("Offline")
             }
 
             // Primary actions
@@ -699,25 +1025,29 @@ private fun SongDetailSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald)) {
+                Button(
+                    onClick = onPlay,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
+                ) {
                     Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Play")
+                    Text("Play", fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = { showFormatPicker = true }) {
+                OutlinedButton(onClick = { showFormatPicker = true }, shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Filled.Download, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Download")
+                    Text("Download", color = TextPrimary)
                 }
-                OutlinedButton(onClick = onShare) {
+                OutlinedButton(onClick = onShare, shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Filled.Share, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Share")
+                    Text("Share", color = TextPrimary)
                 }
-                OutlinedButton(onClick = { showRetakeDialog = true }) {
+                OutlinedButton(onClick = { showRetakeDialog = true }, shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Filled.Edit, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Edit / Retake")
+                    Text("Retake", color = TextPrimary)
                 }
             }
 
@@ -738,7 +1068,7 @@ private fun SongDetailSheet(
                     AssistChip(
                         onClick = { showPlaylistPicker = true },
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(14.dp)) },
-                        label = { Text("Add to Playlist") }
+                        label = { Text("Playlist") }
                     )
                 }
                 AssistChip(
@@ -747,13 +1077,56 @@ private fun SongDetailSheet(
                 )
             }
 
+            OutlinedTextField(
+                value = titleInput,
+                onValueChange = { titleInput = it },
+                label = { Text("Title") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                colors = studioTextFieldColors()
+            )
+            OutlinedTextField(
+                value = commentInput,
+                onValueChange = { commentInput = it },
+                label = { Text("Note / Comment") },
+                minLines = 2,
+                maxLines = 4,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                colors = studioTextFieldColors()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = { onSaveMeta(titleInput.trim(), commentInput.trim()) },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
+                ) { Text("Save Details", fontWeight = FontWeight.SemiBold) }
+                IconButton(onClick = onLike) {
+                    Icon(Icons.Filled.ThumbUp, "Like", tint = if (detail.rating == 1) AccentEmerald else TextSecondary)
+                }
+                IconButton(onClick = onDislike) {
+                    Icon(Icons.Filled.ThumbDown, "Dislike", tint = if (detail.rating == -1) AccentRose else TextSecondary)
+                }
+            }
+
             if (detail.caption.isNotBlank()) {
                 Text("Prompt", style = MaterialTheme.typography.labelLarge, color = AccentAmber)
-                Text(detail.caption, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Text(
+                    text = detail.caption,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(StudioBg)
+                        .border(0.75.dp, StudioBorder, RoundedCornerShape(12.dp))
+                        .padding(10.dp)
+                )
             }
 
             if (!score.isNullOrBlank()) {
-                Text("ABC Score", style = MaterialTheme.typography.labelLarge, color = AccentViolet)
+                Text("ABC Score", style = MaterialTheme.typography.labelLarge, color = AccentCoral)
                 Text(
                     text = score.take(1200),
                     style = MaterialTheme.typography.labelSmall,
@@ -762,6 +1135,7 @@ private fun SongDetailSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(StudioBg, RoundedCornerShape(10.dp))
+                        .border(0.75.dp, StudioBorder, RoundedCornerShape(10.dp))
                         .padding(10.dp)
                 )
             }
@@ -769,7 +1143,7 @@ private fun SongDetailSheet(
             TextButton(onClick = { showDeleteConfirm = true }) {
                 Icon(Icons.Filled.Delete, null, tint = AccentRose, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Delete Song", color = AccentRose)
+                Text("Delete Track", color = AccentRose)
             }
         }
     }
@@ -778,7 +1152,7 @@ private fun SongDetailSheet(
         AlertDialog(
             onDismissRequest = { showFormatPicker = false },
             containerColor = StudioSurface,
-            title = { Text("Choose Download Format", color = TextPrimary) },
+            title = { Text("Export Format", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("mp3", "flac", "m4a", "opus", "ogg", "wav").forEach { fmt ->
@@ -787,9 +1161,10 @@ private fun SongDetailSheet(
                                 onDownloadFormat(fmt)
                                 showFormatPicker = false
                             },
+                            shape = RoundedCornerShape(11.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(fmt.uppercase(), color = TextPrimary)
+                            Text(fmt.uppercase(), color = TextPrimary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -804,7 +1179,7 @@ private fun SongDetailSheet(
         AlertDialog(
             onDismissRequest = { showPlaylistPicker = false },
             containerColor = StudioSurface,
-            title = { Text("Add to Playlist", color = TextPrimary) },
+            title = { Text("Add to Playlist", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     playlists.forEach { (id, name) ->
@@ -813,6 +1188,7 @@ private fun SongDetailSheet(
                                 onAddToPlaylist(id)
                                 showPlaylistPicker = false
                             },
+                            shape = RoundedCornerShape(11.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(name, color = TextPrimary) }
                     }
@@ -828,8 +1204,8 @@ private fun SongDetailSheet(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = StudioSurface,
-            title = { Text("Delete song?", color = TextPrimary) },
-            text = { Text("This cannot be undone.", color = TextSecondary) },
+            title = { Text("Delete track?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text("This action cannot be undone.", color = TextSecondary) },
             confirmButton = {
                 Button(onClick = {
                     showDeleteConfirm = false
@@ -860,7 +1236,7 @@ private fun RetakeDialog(
     onDismiss: () -> Unit,
     onSubmit: (RetakeRequest, String) -> Unit
 ) {
-    var mode by remember { mutableStateOf("continue") } // continue, rewrite, insert, cut, vary
+    var mode by remember { mutableStateOf("continue") }
     var fromSec by remember { mutableStateOf("10") }
     var untilSec by remember { mutableStateOf("20") }
     var lengthSec by remember { mutableStateOf("10") }
@@ -871,7 +1247,7 @@ private fun RetakeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = StudioSurface,
-        title = { Text("Edit / Retake Song", color = TextPrimary) },
+        title = { Text("Edit / Retake Track", color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -899,7 +1275,8 @@ private fun RetakeDialog(
                         label = { Text("From seconds (0..${maxSec.toInt()})") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = studioTextFieldColors()
                     )
                 }
                 if (mode == "rewrite" || mode == "cut") {
@@ -909,7 +1286,8 @@ private fun RetakeDialog(
                         label = { Text("Until seconds") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = studioTextFieldColors()
                     )
                 }
                 if (mode == "rewrite" || mode == "insert") {
@@ -919,26 +1297,34 @@ private fun RetakeDialog(
                         label = { Text("New section length (sec)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = studioTextFieldColors()
                     )
                 }
                 if (mode == "vary") {
                     Text("Variation strength: ${String.format("%.2f", strength)}", color = AccentAmber)
-                    Slider(value = strength, onValueChange = { strength = it }, valueRange = 0.1f..1.0f)
+                    Slider(
+                        value = strength,
+                        onValueChange = { strength = it },
+                        valueRange = 0.1f..1.0f,
+                        colors = SliderDefaults.colors(thumbColor = TextPrimary, activeTrackColor = AccentCoral)
+                    )
                 }
                 if (mode != "cut") {
                     OutlinedTextField(
                         value = caption,
                         onValueChange = { caption = it },
                         label = { Text("Override style (optional)") },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = studioTextFieldColors()
                     )
                     OutlinedTextField(
                         value = lyrics,
                         onValueChange = { lyrics = it },
                         label = { Text("Override lyrics (optional)") },
                         minLines = 2,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = studioTextFieldColors()
                     )
                 }
             }
@@ -960,7 +1346,7 @@ private fun RetakeDialog(
                     }
                     onSubmit(req, mode.replaceFirstChar { it.uppercase() })
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
+                colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
             ) { Text("Start") }
         },
         dismissButton = {
@@ -971,7 +1357,16 @@ private fun RetakeDialog(
 
 @Composable
 private fun MetaChip(text: String) {
-    Surface(shape = RoundedCornerShape(999.dp), color = StudioSurfaceHigh) {
-        Text(text, color = TextSecondary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = StudioSurfaceHigh,
+        border = BorderStroke(0.75.dp, StudioBorder)
+    ) {
+        Text(
+            text,
+            color = TextSecondary,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        )
     }
 }

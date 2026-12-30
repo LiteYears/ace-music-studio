@@ -30,6 +30,9 @@ import java.io.File
 data class QueueTrack(
     val id: String,
     val title: String,
+    val caption: String = "",
+    val status: String = "complete",
+    val seed: Long? = null,
     val localPath: String? = null,
     val remoteUrl: String,
     val coverUrl: String? = null,
@@ -39,6 +42,9 @@ data class QueueTrack(
 data class PlayerState(
     val songId: String? = null,
     val title: String = "",
+    val caption: String = "",
+    val status: String = "complete",
+    val seed: Long? = null,
     val coverUrl: String? = null,
     val isOffline: Boolean = false,
     val canStreamFallback: Boolean = false,
@@ -159,12 +165,18 @@ class AudioPlayerManager(
         coverUrl: String? = null,
         localFile: File? = null,
         preferOffline: Boolean = true,
-        queueTracks: List<QueueTrack>? = null
+        queueTracks: List<QueueTrack>? = null,
+        caption: String = "",
+        status: String = "complete",
+        seed: Long? = null
     ) {
         val validLocal = localFile?.takeIf { it.exists() && it.length() > 0L }
         val track = QueueTrack(
             id = songId,
             title = title,
+            caption = caption,
+            status = status,
+            seed = seed,
             localPath = validLocal?.absolutePath,
             remoteUrl = url,
             coverUrl = coverUrl,
@@ -229,6 +241,9 @@ class AudioPlayerManager(
             it.copy(
                 songId = track.id,
                 title = track.title,
+                caption = track.caption,
+                status = track.status,
+                seed = track.seed,
                 coverUrl = track.coverUrl,
                 isOffline = useOffline,
                 canStreamFallback = false,

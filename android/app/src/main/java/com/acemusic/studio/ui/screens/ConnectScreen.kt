@@ -1,8 +1,18 @@
 package com.acemusic.studio.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,26 +33,30 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,22 +66,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.acemusic.studio.BuildConfig
 import com.acemusic.studio.MainUiState
+import com.acemusic.studio.ui.components.LiveQuotaTrackerCard
+import com.acemusic.studio.ui.components.StatusPillBadge
+import com.acemusic.studio.ui.components.StudioPanel
+import com.acemusic.studio.ui.components.StudioSectionHeader
+import com.acemusic.studio.ui.components.StudioSegmentedControl
+import com.acemusic.studio.ui.components.studioTextFieldColors
 import com.acemusic.studio.ui.theme.AccentAmber
+import com.acemusic.studio.ui.theme.AccentCoral
 import com.acemusic.studio.ui.theme.AccentEmerald
 import com.acemusic.studio.ui.theme.AccentRose
-import com.acemusic.studio.ui.theme.AccentViolet
 import com.acemusic.studio.ui.theme.StudioBg
 import com.acemusic.studio.ui.theme.StudioBorder
-import com.acemusic.studio.ui.theme.StudioSurface
 import com.acemusic.studio.ui.theme.StudioSurfaceHigh
+import com.acemusic.studio.ui.theme.StudioSurfaceLow
 import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
 
@@ -101,524 +125,432 @@ fun ConnectScreen(
         }
     }
 
+    val statusColor = when (ui.health.status) {
+        "ready" -> AccentEmerald
+        "busy", "warming", "connecting" -> AccentAmber
+        "failed", "offline" -> AccentRose
+        else -> TextSecondary
+    }
+    val statusIcon = when (ui.health.status) {
+        "ready" -> Icons.Filled.CheckCircle
+        "warming", "busy", "connecting" -> Icons.Filled.HourglassTop
+        "failed" -> Icons.Filled.Error
+        else -> Icons.Filled.WifiOff
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 110.dp),
+            .padding(bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Spacer(Modifier.height(10.dp))
-        Text(
-            text = "Connect & Settings",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
-        )
-
-        // Health Diagnostics Card
-        val statusColor = when (ui.health.status) {
-            "ready" -> AccentEmerald
-            "busy", "warming", "connecting" -> AccentAmber
-            "failed", "offline" -> AccentRose
-            else -> TextSecondary
-        }
-        val statusIcon = when (ui.health.status) {
-            "ready" -> Icons.Filled.CheckCircle
-            "warming", "busy", "connecting" -> Icons.Filled.HourglassTop
-            "failed" -> Icons.Filled.Error
-            else -> Icons.Filled.WifiOff
-        }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(22.dp))
-                        Column {
-                            Text(
-                                text = when (ui.health.status) {
-                                    "ready" -> "Server Ready"
-                                    "busy" -> "Server Busy Generating"
-                                    "warming" -> "Warming Up Models"
-                                    "cold" -> "Server Cold (Idle)"
-                                    "failed" -> "Server Warmup Failed"
-                                    "connecting" -> "Connecting..."
-                                    else -> "Offline / Unreachable"
-                                },
-                                color = statusColor,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = buildString {
-                                    ui.identity?.let { append("ACE v${it.version}") }
-                                    ui.health.latencyMs?.let {
-                                        if (isNotEmpty()) append(" · ")
-                                        append("RTT ${it}ms")
-                                    }
-                                }.ifBlank { "No server metadata yet" },
-                                color = TextSecondary,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                    IconButton(onClick = { onSaveAndConnect(urlInput, tokenInput) }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = TextPrimary)
-                    }
-                }
-
-                ui.health.error?.let { err ->
-                    Surface(
-                        color = AccentRose.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = err,
-                            color = AccentRose,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-
-                ui.serverInfo?.let { info ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (info.lmBackend.isNotBlank()) InfoPill("LM: ${info.lmBackend}")
-                        if (info.flashPrecision.isNotBlank()) InfoPill("Prec: ${info.flashPrecision}")
-                        if (info.audioBackend.isNotBlank()) InfoPill("Audio: ${info.audioBackend}")
-                        if (info.audioDevice.isNotBlank()) InfoPill("Dev: ${info.audioDevice}")
-                        info.loopDepth?.let { InfoPill("Depth: $it") }
-                        if (info.queued.isNotEmpty()) InfoPill("Queued: ${info.queued.size}")
-                    }
-                    if (info.quotaDailyLimitSec != null && info.quotaRemainingSec != null) {
-                        val rem = info.quotaRemainingSec
-                        val limit = info.quotaDailyLimitSec.coerceAtLeast(1)
-                        val frac = (rem.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
-                        val qColor = when {
-                            frac <= 0.2f -> AccentRose
-                            frac <= 0.5f -> AccentAmber
-                            else -> AccentEmerald
-                        }
-                        val resetText = info.quotaResetAt?.let { resetSec ->
-                            val diff = (resetSec - (System.currentTimeMillis() / 1000L)).coerceAtLeast(0L)
-                            if (diff > 0L) {
-                                val h = diff / 3600L
-                                val m = (diff % 3600L) / 60L
-                                " · resets in ${h}h ${m}m"
-                            } else ""
-                        }.orEmpty()
-                        Spacer(Modifier.height(4.dp))
-                        Surface(
-                            color = StudioSurfaceHigh,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Daily ZeroGPU Quota",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "${rem}s / ${limit}s left$resetText",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = qColor,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        IconButton(
-                                            onClick = onRefreshQuota,
-                                            modifier = Modifier.size(26.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Refresh,
-                                                contentDescription = "Refresh quota",
-                                                tint = TextSecondary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                androidx.compose.material3.LinearProgressIndicator(
-                                    progress = { frac },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                                    color = qColor,
-                                    trackColor = StudioBorder
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (ui.health.status == "cold" || ui.serverInfo?.canInitialize == true) {
-                    OutlinedButton(onClick = onWakeServer, shape = RoundedCornerShape(10.dp)) {
-                        Icon(Icons.Filled.Bolt, null, modifier = Modifier.size(16.dp), tint = AccentAmber)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Wake Models", color = TextPrimary)
-                    }
-                }
-            }
-        }
-
-        // Quality vs. Daily Quota Card (HF Space BF16 <-> INT4 toggle)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            val isInt4 = ui.spaceMode == "int4"
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Quality vs. Daily Quota", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Column {
                 Text(
-                    text = if (isInt4) {
-                        "Active: lm-int4 (4-bit LM + FP16 decoder). Uses less ZeroGPU time so you get more songs/day from the 300s/day cap."
-                    } else {
-                        "Active: Full unquantized BF16 LM + BF16 DiT + FP32 decoder. Max quality, slightly fewer songs/day from the 300s/day cap."
-                    },
+                    text = "Connect",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Backend telemetry, quota & audio pipeline · v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
+            }
+            StatusPillBadge(
+                label = ui.health.status.uppercase(),
+                color = statusColor,
+                showDot = true,
+                pulseDot = ui.health.status in setOf("warming", "busy", "connecting")
+            )
+        }
+
+        // Server Health Diagnostics Panel
+        StudioPanel(glowColor = statusColor.copy(alpha = 0.5f), shadowElevation = 10.dp) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    if (!isInt4) {
-                        Button(
-                            onClick = { onSwitchSpaceMode("bf16") },
-                            enabled = !ui.spaceModeSwitching,
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("BF16 · Max Quality", maxLines = 1, fontWeight = FontWeight.SemiBold)
-                        }
-                        OutlinedButton(
-                            onClick = { onSwitchSpaceMode("int4") },
-                            enabled = !ui.spaceModeSwitching,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(if (ui.spaceModeSwitching) "Switching..." else "INT4 · More Songs", maxLines = 1, color = TextPrimary)
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = { onSwitchSpaceMode("bf16") },
-                            enabled = !ui.spaceModeSwitching,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(if (ui.spaceModeSwitching) "Switching..." else "BF16 · Max Quality", maxLines = 1, color = TextPrimary)
-                        }
-                        Button(
-                            onClick = { onSwitchSpaceMode("int4") },
-                            enabled = !ui.spaceModeSwitching,
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("INT4 · More Songs", maxLines = 1, fontWeight = FontWeight.SemiBold)
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(statusColor.copy(alpha = 0.14f))
+                            .border(0.9.dp, statusColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(statusIcon, contentDescription = null, tint = statusColor, modifier = Modifier.size(22.dp))
+                    }
+                    Column {
+                        Text(
+                            text = when (ui.health.status) {
+                                "ready" -> "Server Ready"
+                                "busy" -> "Busy Generating"
+                                "warming" -> "Warming Up Models"
+                                "cold" -> "Server Cold (Idle)"
+                                "failed" -> "Warmup Failed"
+                                "connecting" -> "Connecting..."
+                                else -> "Offline / Unreachable"
+                            },
+                            color = TextPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = buildString {
+                                ui.identity?.let { append("ACE v${it.version}") }
+                                ui.health.latencyMs?.let {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("RTT ${it}ms")
+                                }
+                            }.ifBlank { "No server telemetry yet" },
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
-                Text(
-                    text = "Updates the Hugging Face Space variables automatically and restarts the Space (~1–2 min). Requires your HF token to be saved below.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
-                )
+                IconButton(
+                    onClick = { onSaveAndConnect(urlInput, tokenInput) },
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(StudioSurfaceHigh)
+                        .border(0.75.dp, StudioBorder, CircleShape)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            ui.health.error?.let { err ->
+                Surface(
+                    color = AccentRose.copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, AccentRose.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = err,
+                        color = AccentRose,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+
+            ui.serverInfo?.let { info ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (info.lmBackend.isNotBlank()) InfoPill("LM · ${info.lmBackend}")
+                    if (info.flashPrecision.isNotBlank()) InfoPill("Prec · ${info.flashPrecision}")
+                    if (info.audioBackend.isNotBlank()) InfoPill("Audio · ${info.audioBackend}")
+                    if (info.audioDevice.isNotBlank()) InfoPill("Dev · ${info.audioDevice}")
+                    info.loopDepth?.let { InfoPill("Depth · $it") }
+                    if (info.queued.isNotEmpty()) InfoPill("Queued · ${info.queued.size}")
+                }
+            }
+
+            if (ui.health.status == "cold" || ui.serverInfo?.canInitialize == true) {
+                OutlinedButton(
+                    onClick = onWakeServer,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, AccentAmber.copy(alpha = 0.45f))
+                ) {
+                    Icon(Icons.Filled.Bolt, null, modifier = Modifier.size(16.dp), tint = AccentAmber)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Wake Models", color = TextPrimary)
+                }
             }
         }
 
-        // Endpoint Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Server API URL", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                OutlinedTextField(
-                    value = urlInput,
-                    onValueChange = { urlInput = it },
-                    placeholder = { Text("https://ace-music-control-plane.acemusic-guesmia.workers.dev", color = TextSecondary) },
-                    singleLine = true,
-                    trailingIcon = {
-                        IconButton(onClick = {
-                            clipboard.getText()?.text?.let { urlInput = it.trim() }
-                        }) {
-                            Icon(Icons.Filled.ContentPaste, contentDescription = "Paste", tint = AccentViolet)
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentViolet,
-                        unfocusedBorderColor = StudioBorder,
-                        focusedContainerColor = StudioSurfaceHigh,
-                        unfocusedContainerColor = StudioSurfaceHigh,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    )
-                )
+        // Real-Time Quota Tracker (with live ticking countdown)
+        val qRem = ui.serverInfo?.quotaRemainingSec
+        val qLimit = ui.serverInfo?.quotaDailyLimitSec
+        if (qRem != null && qLimit != null && qLimit > 0) {
+            LiveQuotaTrackerCard(
+                remainingSec = qRem,
+                dailyLimitSec = qLimit,
+                resetAtEpochSec = ui.serverInfo.quotaResetAt,
+                spaceMode = ui.spaceMode,
+                switching = ui.spaceModeSwitching,
+                showModeToggle = false,
+                onRefresh = onRefreshQuota,
+                onSwitchMode = onSwitchSpaceMode
+            )
+        }
 
-                if (ui.recentUrls.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ui.recentUrls.forEach { recent ->
-                            AssistChip(
-                                onClick = { urlInput = recent },
-                                label = {
-                                    Text(
-                                        recent.removePrefix("https://").removePrefix("http://").take(26),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = TextSecondary
-                                    )
-                                }
+        // Quality vs. Daily Quota Card
+        val isInt4 = ui.spaceMode == "int4"
+        StudioPanel {
+            StudioSectionHeader(
+                title = "Precision & Daily Quota Mode",
+                subtitle = if (isInt4) "INT4 LM + FP16 decoder · more tracks/day" else "BF16 LM + BF16 DiT + FP32 decoder · max quality",
+                icon = Icons.Filled.Speed,
+                iconTint = if (isInt4) AccentEmerald else AccentCoral
+            )
+            StudioSegmentedControl(
+                options = listOf(
+                    "bf16" to "BF16 · Max Quality",
+                    "int4" to if (ui.spaceModeSwitching) "Switching..." else "INT4 · More Songs"
+                ),
+                selectedKey = if (isInt4) "int4" else "bf16",
+                enabled = !ui.spaceModeSwitching,
+                accentColor = if (isInt4) AccentEmerald else AccentCoral,
+                onSelect = onSwitchSpaceMode
+            )
+            Text(
+                text = "Automatically updates your Hugging Face Space variables and restarts the Space (~1–2 min). Requires your HF token below.",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+        }
+
+        // Endpoint & Auth Panel
+        StudioPanel {
+            StudioSectionHeader(
+                title = "Server Endpoint",
+                subtitle = "Cloudflare control plane, Kaggle, or self-host URL",
+                icon = Icons.Filled.SettingsEthernet,
+                iconTint = AccentCoral
+            )
+            OutlinedTextField(
+                value = urlInput,
+                onValueChange = { urlInput = it },
+                placeholder = { Text("https://ace-music-control-plane.acemusic-guesmia.workers.dev") },
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { clipboard.getText()?.text?.let { urlInput = it.trim() } }) {
+                        Icon(Icons.Filled.ContentPaste, contentDescription = "Paste", tint = AccentCoral)
+                    }
+                },
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier.fillMaxWidth(),
+                colors = studioTextFieldColors()
+            )
+
+            if (ui.recentUrls.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ui.recentUrls.forEach { recent ->
+                        AssistChip(
+                            onClick = { urlInput = recent },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = StudioSurfaceHigh),
+                            border = BorderStroke(0.75.dp, StudioBorder),
+                            label = {
+                                Text(
+                                    recent.removePrefix("https://").removePrefix("http://").take(26),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = TextSecondary
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = tokenInput,
+                onValueChange = { tokenInput = it },
+                label = { Text("Bearer Token (required for cloud)") },
+                singleLine = true,
+                visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    Row {
+                        IconButton(onClick = { clipboard.getText()?.text?.let { tokenInput = it.trim() } }) {
+                            Icon(Icons.Filled.ContentPaste, contentDescription = "Paste token", tint = AccentCoral)
+                        }
+                        IconButton(onClick = { showToken = !showToken }) {
+                            Icon(
+                                if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = "Toggle token visibility",
+                                tint = TextSecondary
                             )
                         }
                     }
-                }
+                },
+                shape = RoundedCornerShape(13.dp),
+                modifier = Modifier.fillMaxWidth(),
+                colors = studioTextFieldColors()
+            )
 
+            Button(
+                onClick = { onSaveAndConnect(urlInput, tokenInput) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AccentCoral)
+            ) {
+                if (ui.health.status == "connecting") {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Save & Connect", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Audio & Download Settings Panel
+        StudioPanel {
+            StudioSectionHeader(
+                title = "Audio & Export Pipeline",
+                subtitle = "Format & offline playback defaults",
+                icon = Icons.Filled.Tune,
+                iconTint = AccentAmber
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                formatOptions.forEach { (fmt, available) ->
+                    FilterChip(
+                        selected = ui.downloadFormat == fmt,
+                        enabled = available,
+                        onClick = { onSelectFormat(fmt) },
+                        label = {
+                            Text(if (available) fmt.uppercase() else "${fmt.uppercase()} (N/A)")
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = AccentCoral.copy(alpha = 0.2f),
+                            selectedLabelColor = TextPrimary
+                        )
+                    )
+                }
+            }
+
+            ToggleRow(
+                title = "Auto-download on completion",
+                subtitle = "Saves finished tracks to Music/ACE Music Studio",
+                checked = ui.autoDownloadOnComplete,
+                onCheckedChange = onToggleAutoDownload
+            )
+            ToggleRow(
+                title = "Auto-play when ready",
+                subtitle = "Starts playback immediately after completion",
+                checked = ui.autoPlayOnComplete,
+                onCheckedChange = onToggleAutoPlay
+            )
+            ToggleRow(
+                title = "Prefer offline playback",
+                subtitle = "Plays saved local copy instead of re-streaming",
+                checked = ui.preferOfflinePlayback,
+                onCheckedChange = onTogglePreferOffline
+            )
+        }
+
+        // Hugging Face Token Rotation Panel
+        if (ui.hfTokenStatus != null || ui.serverUrl.contains("workers.dev")) {
+            val hfStatus = ui.hfTokenStatus
+            StudioPanel {
+                StudioSectionHeader(
+                    title = "Hugging Face Token",
+                    subtitle = "Sync write-scoped hf_ token to Cloudflare & Space",
+                    icon = Icons.Filled.Key,
+                    iconTint = if (hfStatus?.configured == true) AccentEmerald else AccentAmber,
+                    trailing = {
+                        StatusPillBadge(
+                            label = when {
+                                hfStatus == null -> "CHECKING"
+                                hfStatus.username != null -> "@${hfStatus.username}"
+                                hfStatus.configured -> "ACTIVE"
+                                else -> "NOT SET"
+                            },
+                            color = if (hfStatus?.configured == true) AccentEmerald else AccentAmber
+                        )
+                    }
+                )
                 OutlinedTextField(
-                    value = tokenInput,
-                    onValueChange = { tokenInput = it },
-                    label = { Text("Bearer Token (required for cloud)") },
+                    value = hfTokenInput,
+                    onValueChange = { hfTokenInput = it },
+                    label = { Text("New HF Token (hf_...)") },
                     singleLine = true,
-                    visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = if (showHfToken) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         Row {
-                            IconButton(onClick = {
-                                clipboard.getText()?.text?.let { tokenInput = it.trim() }
-                            }) {
-                                Icon(Icons.Filled.ContentPaste, contentDescription = "Paste token", tint = AccentViolet)
+                            IconButton(onClick = { clipboard.getText()?.text?.let { hfTokenInput = it.trim() } }) {
+                                Icon(Icons.Filled.ContentPaste, contentDescription = "Paste HF token", tint = AccentCoral)
                             }
-                            IconButton(onClick = { showToken = !showToken }) {
+                            IconButton(onClick = { showHfToken = !showHfToken }) {
                                 Icon(
-                                    if (showToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = "Toggle token visibility",
+                                    if (showHfToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = "Toggle HF token visibility",
                                     tint = TextSecondary
                                 )
                             }
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(13.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentViolet,
-                        unfocusedBorderColor = StudioBorder,
-                        focusedContainerColor = StudioSurfaceHigh,
-                        unfocusedContainerColor = StudioSurfaceHigh,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    )
+                    colors = studioTextFieldColors()
                 )
-
-                Button(
-                    onClick = { onSaveAndConnect(urlInput, tokenInput) },
+                OutlinedButton(
+                    onClick = {
+                        onUpdateHfToken(hfTokenInput)
+                        hfTokenInput = ""
+                    },
+                    enabled = !ui.hfTokenUpdating && hfTokenInput.trim().startsWith("hf_"),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet)
+                    shape = RoundedCornerShape(13.dp)
                 ) {
-                    if (ui.health.status == "connecting") {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                    if (ui.hfTokenUpdating) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text("Save & Connect")
+                    Text("Validate & Update HF Token", color = TextPrimary)
                 }
             }
         }
 
-        // Audio & Download Settings
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Download Format", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    formatOptions.forEach { (fmt, available) ->
-                        FilterChip(
-                            selected = ui.downloadFormat == fmt,
-                            enabled = available,
-                            onClick = { onSelectFormat(fmt) },
-                            label = {
-                                Text(if (available) fmt.uppercase() else "${fmt.uppercase()} (N/A)")
-                            }
-                        )
-                    }
-                }
-
-                ToggleRow(
-                    title = "Auto-download on completion",
-                    subtitle = "Stream & save finished tracks to Music/ACE Music Studio",
-                    checked = ui.autoDownloadOnComplete,
-                    onCheckedChange = onToggleAutoDownload
-                )
-                ToggleRow(
-                    title = "Auto-play when ready",
-                    subtitle = "Start playing as soon as a generated song completes",
-                    checked = ui.autoPlayOnComplete,
-                    onCheckedChange = onToggleAutoPlay
-                )
-                ToggleRow(
-                    title = "Prefer offline playback",
-                    subtitle = "Play local saved copy instead of re-streaming through tunnel",
-                    checked = ui.preferOfflinePlayback,
-                    onCheckedChange = onTogglePreferOffline
-                )
-            }
-        }
-
-        // Hugging Face Token Rotation Card (updates Cloudflare + Space secret)
-        if (ui.hfTokenStatus != null || ui.serverUrl.contains("workers.dev")) {
-            val hfStatus = ui.hfTokenStatus
-            Card(
-                colors = CardDefaults.cardColors(containerColor = StudioSurface),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Hugging Face Token", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                        val label = when {
-                            hfStatus == null -> "Checking..."
-                            hfStatus.username != null -> "@${hfStatus.username} · ${hfStatus.source}"
-                            hfStatus.configured -> "Active (${hfStatus.source})"
-                            else -> "Not set"
-                        }
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (hfStatus?.configured == true) AccentEmerald else AccentAmber
-                        )
-                    }
-                    Text(
-                        text = "If you revoke your HF token, paste a new write-scoped hf_... token here to validate & sync it directly to Cloudflare and your ZeroGPU Space.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    OutlinedTextField(
-                        value = hfTokenInput,
-                        onValueChange = { hfTokenInput = it },
-                        label = { Text("New HF Token (hf_...)") },
-                        singleLine = true,
-                        visualTransformation = if (showHfToken) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            Row {
-                                IconButton(onClick = {
-                                    clipboard.getText()?.text?.let { hfTokenInput = it.trim() }
-                                }) {
-                                    Icon(Icons.Filled.ContentPaste, contentDescription = "Paste HF token", tint = AccentViolet)
-                                }
-                                IconButton(onClick = { showHfToken = !showHfToken }) {
-                                    Icon(
-                                        if (showHfToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                        contentDescription = "Toggle HF token visibility",
-                                        tint = TextSecondary
-                                    )
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AccentViolet,
-                            unfocusedBorderColor = StudioBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        )
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            onUpdateHfToken(hfTokenInput)
-                            hfTokenInput = ""
-                        },
-                        enabled = !ui.hfTokenUpdating && hfTokenInput.trim().startsWith("hf_"),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        if (ui.hfTokenUpdating) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text("Validate & Update HF Token", color = TextPrimary)
-                    }
-                }
-            }
-        }
-
-        // Expandable Server Logs
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Terminal, null, tint = AccentAmber, modifier = Modifier.size(18.dp))
-                        Text("Server Logs", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                    }
+        // Expandable Server Logs Console
+        StudioPanel(modifier = Modifier.animateContentSize(tween(240))) {
+            StudioSectionHeader(
+                title = "Server & App Logs",
+                subtitle = "${ui.serverLogs.size} lines buffered",
+                icon = Icons.Filled.Terminal,
+                iconTint = AccentAmber,
+                trailing = {
                     TextButton(onClick = {
                         showLogs = !showLogs
                         if (showLogs && ui.serverLogs.isEmpty()) onRefreshLogs(ui.logsErrorsOnly)
                     }) {
-                        Text(if (showLogs) "Hide" else "View", color = AccentViolet)
+                        Text(if (showLogs) "Hide" else "Inspect", color = AccentCoral, fontWeight = FontWeight.SemiBold)
                     }
                 }
+            )
 
-                if (showLogs) {
+            AnimatedVisibility(
+                visible = showLogs,
+                enter = expandVertically(tween(220)) + fadeIn(),
+                exit = shrinkVertically(tween(180)) + fadeOut()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         FilterChip(
                             selected = ui.logsErrorsOnly,
@@ -631,9 +563,9 @@ fun ConnectScreen(
                         if (ui.serverLogs.isNotEmpty()) {
                             OutlinedButton(onClick = {
                                 val text = ui.serverLogs.joinToString("\n") { it.text }
-                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                                clipboard.setText(AnnotatedString(text))
                             }) {
-                                Text("Copy", color = AccentViolet)
+                                Text("Copy", color = AccentCoral)
                             }
                         }
                         if (ui.logsLoading) {
@@ -643,7 +575,9 @@ fun ConnectScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(StudioBg, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(StudioBg)
+                            .border(0.75.dp, StudioBorder, RoundedCornerShape(12.dp))
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -668,34 +602,16 @@ fun ConnectScreen(
             }
         }
 
-        // Hosting Tips
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioSurface),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, StudioBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Cloud, null, tint = AccentViolet, modifier = Modifier.size(18.dp))
-                    Text("Hosting Tips", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                }
-                Text(
-                    "• Kaggle CPU/GPU: Copy the https://*.trycloudflare.com URL printed by the notebook.",
-                    color = TextSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    "• ZeroGPU runs unquantized BF16 LM + BF16 DiT + FP32 decoder; whole-song AB3 (15 steps) is recommended.",
-                    color = TextSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    "• If a quick tunnel drops (Error 1033 / 502), restart the tunnel cell and paste the new URL here.",
-                    color = TextSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
+        // Hosting Tips Panel
+        StudioPanel {
+            StudioSectionHeader(
+                title = "Quick Hosting Notes",
+                icon = Icons.Filled.Cloud,
+                iconTint = AccentCoral
+            )
+            Text("• Kaggle CPU/GPU: Paste the https://*.trycloudflare.com URL printed by your notebook.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text("• ZeroGPU runs BF16 LM + BF16 DiT + FP32 decoder; whole-song AB3 (15 steps) is recommended.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text("• If a quick tunnel drops (Error 1033 / 502), restart the tunnel cell and update the URL here.", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -704,7 +620,8 @@ fun ConnectScreen(
 private fun InfoPill(text: String) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = StudioSurfaceHigh
+        color = StudioSurfaceLow,
+        border = BorderStroke(0.75.dp, StudioBorder)
     ) {
         Text(
             text = text,
@@ -731,6 +648,14 @@ private fun ToggleRow(
             Text(title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = TextPrimary,
+                checkedTrackColor = AccentCoral,
+                uncheckedTrackColor = StudioSurfaceHigh
+            )
+        )
     }
 }

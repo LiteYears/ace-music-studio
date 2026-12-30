@@ -9,10 +9,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -36,7 +44,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import coil.Coil
 import coil.ImageLoader
 import com.acemusic.studio.ui.components.MiniPlayerBar
@@ -45,13 +58,13 @@ import com.acemusic.studio.ui.screens.ConnectScreen
 import com.acemusic.studio.ui.screens.CreateScreen
 import com.acemusic.studio.ui.screens.LibraryScreen
 import com.acemusic.studio.ui.screens.PromptsScreen
-import com.acemusic.studio.ui.theme.AccentViolet
+import com.acemusic.studio.ui.theme.AccentCoral
 import com.acemusic.studio.ui.theme.AceMusicTheme
 import com.acemusic.studio.ui.theme.StudioBg
-import com.acemusic.studio.ui.theme.StudioSurface
+import com.acemusic.studio.ui.theme.StudioBorderLight
+import com.acemusic.studio.ui.theme.StudioSurfaceLow
 import com.acemusic.studio.ui.theme.TextPrimary
 import com.acemusic.studio.ui.theme.TextSecondary
-import okhttp3.OkHttpClient
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -59,12 +72,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Match system bars to the matte obsidian studio chrome.
+        // Match system bars to the deep matte obsidian studio chrome.
         @Suppress("DEPRECATION")
-        window.statusBarColor = android.graphics.Color.parseColor("#09090B")
+        window.statusBarColor = android.graphics.Color.parseColor("#07070A")
         @Suppress("DEPRECATION")
-        window.navigationBarColor = android.graphics.Color.parseColor("#0E0E12")
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+        window.navigationBarColor = android.graphics.Color.parseColor("#0D0E13")
+        WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
@@ -121,7 +134,13 @@ class MainActivity : ComponentActivity() {
                     containerColor = StudioBg,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        Column {
+                        Column(
+                            modifier = Modifier.background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, StudioBg.copy(alpha = 0.92f), StudioSurfaceLow)
+                                )
+                            )
+                        ) {
                             MiniPlayerBar(
                                 state = playerState,
                                 onTogglePlay = viewModel.player::togglePlayPause,
@@ -133,38 +152,46 @@ class MainActivity : ComponentActivity() {
                                 onRetry = viewModel.player::retry,
                                 onStreamFallback = viewModel.player::playOnlineFallback
                             )
-                            androidx.compose.material3.HorizontalDivider(
-                                thickness = 1.dp,
-                                color = com.acemusic.studio.ui.theme.StudioBorder
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.8.dp)
+                                    .background(StudioBorderLight.copy(alpha = 0.4f))
                             )
                             NavigationBar(
-                                containerColor = StudioSurface,
+                                containerColor = StudioSurfaceLow,
                                 tonalElevation = 0.dp
                             ) {
                                 val items = listOf(
                                     Triple(0, "Create", Icons.Filled.AutoAwesome),
                                     Triple(1, "Library", Icons.Filled.LibraryMusic),
-                                    Triple(2, "Prompts", Icons.Filled.Explore),
+                                    Triple(2, "Studio", Icons.Filled.Explore),
                                     Triple(3, "Connect", Icons.Filled.SettingsEthernet)
                                 )
                                 items.forEach { (index, label, icon) ->
+                                    val isSelected = ui.selectedTab == index
                                     NavigationBarItem(
-                                        selected = ui.selectedTab == index,
+                                        selected = isSelected,
                                         onClick = { viewModel.selectTab(index) },
                                         icon = {
                                             if (index == 0 && ui.generation.isActive) {
-                                                BadgedBox(badge = { Badge(containerColor = AccentViolet) }) {
+                                                BadgedBox(badge = { Badge(containerColor = AccentCoral) }) {
                                                     Icon(icon, contentDescription = label)
                                                 }
                                             } else {
                                                 Icon(icon, contentDescription = label)
                                             }
                                         },
-                                        label = { Text(label) },
+                                        label = {
+                                            Text(
+                                                label,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        },
                                         colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = AccentViolet,
+                                            selectedIconColor = AccentCoral,
                                             selectedTextColor = TextPrimary,
-                                            indicatorColor = AccentViolet.copy(alpha = 0.14f),
+                                            indicatorColor = AccentCoral.copy(alpha = 0.16f),
                                             unselectedIconColor = TextSecondary,
                                             unselectedTextColor = TextSecondary
                                         )
@@ -177,96 +204,144 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xFF0E0E15),
+                                        StudioBg,
+                                        StudioBg
+                                    )
+                                )
+                            )
                             .padding(padding)
                     ) {
-                        when (ui.selectedTab) {
-                            0 -> CreateScreen(
-                                ui = ui,
-                                activeDownload = activeDownload,
-                                onUpdateDraft = viewModel::updateDraft,
-                                onRandomizeSeed = viewModel::randomizeSeed,
-                                onResetAdvanced = viewModel::resetAdvancedOptions,
-                                onDice = { viewModel.pickRandomPrompt(jumpToCreate = false) },
-                                onSavePrompt = viewModel::savePrompt,
-                                onExportJson = viewModel::exportDraftJson,
-                                onImportJson = viewModel::importDraftJson,
-                                onPreviewPlan = viewModel::previewPlan,
-                                onClearPlan = viewModel::clearPlanPreview,
-                                onClearCover = viewModel::clearCoverScore,
-                                onToggleAutoDownload = viewModel::setAutoDownload,
-                                onToggleAutoPlay = viewModel::setAutoPlay,
-                                onGenerate = viewModel::startGeneration,
-                                onPause = viewModel::pauseGeneration,
-                                onResume = viewModel::resumeGeneration,
-                                onStop = viewModel::stopGeneration,
-                                onPlayGenerated = { id, title -> viewModel.playSong(id, title) },
-                                onDownloadGenerated = { id, title -> viewModel.downloadSong(id, title) },
-                                onShareGenerated = viewModel::shareSong,
-                                onOpenConnect = { viewModel.selectTab(3) },
-                                onSwitchSpaceMode = viewModel::switchSpaceMode,
-                                onRefreshQuota = { viewModel.refreshQuota(showToast = true) }
-                            )
+                        AnimatedContent(
+                            targetState = ui.selectedTab,
+                            transitionSpec = {
+                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 28 }) togetherWith fadeOut(tween(150))
+                            },
+                            label = "tabTransition"
+                        ) { tab ->
+                            when (tab) {
+                                0 -> CreateScreen(
+                                    ui = ui,
+                                    activeDownload = activeDownload,
+                                    onUpdateDraft = viewModel::updateDraft,
+                                    onRandomizeSeed = viewModel::randomizeSeed,
+                                    onResetAdvanced = viewModel::resetAdvancedOptions,
+                                    onDice = { viewModel.pickRandomPrompt(jumpToCreate = false) },
+                                    onSavePrompt = viewModel::savePrompt,
+                                    onExportJson = viewModel::exportDraftJson,
+                                    onImportJson = viewModel::importDraftJson,
+                                    onPreviewPlan = viewModel::previewPlan,
+                                    onClearPlan = viewModel::clearPlanPreview,
+                                    onClearCover = viewModel::clearCoverScore,
+                                    onToggleAutoDownload = viewModel::setAutoDownload,
+                                    onToggleAutoPlay = viewModel::setAutoPlay,
+                                    onGenerate = viewModel::startGeneration,
+                                    onPause = viewModel::pauseGeneration,
+                                    onResume = viewModel::resumeGeneration,
+                                    onStop = viewModel::stopGeneration,
+                                    onPlayGenerated = { id, title ->
+                                        viewModel.playSong(
+                                            songId = id,
+                                            title = title,
+                                            caption = ui.draft.caption,
+                                            status = ui.generation.status.ifBlank { "complete" },
+                                            seed = ui.generation.resolvedSeed
+                                        )
+                                    },
+                                    onDownloadGenerated = { id, title -> viewModel.downloadSong(id, title) },
+                                    onShareGenerated = viewModel::shareSong,
+                                    onOpenConnect = { viewModel.selectTab(3) },
+                                    onSwitchSpaceMode = viewModel::switchSpaceMode,
+                                    onRefreshQuota = { viewModel.refreshQuota(showToast = true) },
+                                    onToggleBeatBlock = viewModel::toggleBeatBlock,
+                                    onApplyHipHopPreset = viewModel::applyHipHopPreset
+                                )
 
-                            1 -> LibraryScreen(
-                                ui = ui,
-                                playerState = playerState,
-                                activeDownload = activeDownload,
-                                coverUrlBuilder = { id, path -> viewModel.api.coverUrl(id, path) },
-                                onQueryChange = viewModel::setLibraryQuery,
-                                onSearch = { viewModel.refreshLibrary(reset = true) },
-                                onSortChange = viewModel::setLibrarySort,
-                                onSelectWorkspace = viewModel::selectWorkspaceFilter,
-                                onSelectPlaylist = viewModel::selectPlaylistFilter,
-                                onCreateWorkspace = viewModel::createWorkspace,
-                                onCreatePlaylist = viewModel::createPlaylist,
-                                onAddSongToPlaylist = viewModel::addSongToPlaylist,
-                                onUploadClick = { audioPicker.launch("audio/*") },
-                                onRefresh = {
-                                    viewModel.refreshLibrary(reset = true)
-                                    viewModel.refreshLibraryMeta()
-                                },
-                                onLoadMore = viewModel::loadMoreSongs,
-                                onPlaySong = { song -> viewModel.playSong(song.id, song.title, song.coverPath) },
-                                onTogglePauseCurrent = viewModel.player::togglePlayPause,
-                                onDownloadSong = { id, title, fmt -> viewModel.downloadSong(id, title, fmt) },
-                                onShareSong = viewModel::shareSong,
-                                onDismissDownload = viewModel::dismissDownloadBanner,
-                                onRateSong = viewModel::toggleRating,
-                                onDeleteSong = viewModel::deleteSong,
-                                onOpenDetail = viewModel::openSongDetail,
-                                onCloseDetail = viewModel::closeSongDetail,
-                                onUpdateSongMeta = viewModel::updateSongMeta,
-                                onFetchScore = viewModel::fetchScoreForDetail,
-                                onUseAsCover = viewModel::useDetailAsCover,
-                                onReuseInputs = viewModel::reuseInputsFromDetail,
-                                onSavePromptFromDetail = { detail ->
-                                    viewModel.savePrompt(detail.title, detail.caption, detail.lyrics, detail.language.orEmpty(), "")
-                                },
-                                onRetake = viewModel::startRetake
-                            )
+                                1 -> LibraryScreen(
+                                    ui = ui,
+                                    playerState = playerState,
+                                    activeDownload = activeDownload,
+                                    coverUrlBuilder = { id, path -> viewModel.api.coverUrl(id, path) },
+                                    onQueryChange = viewModel::setLibraryQuery,
+                                    onSearch = { viewModel.refreshLibrary(reset = true) },
+                                    onSortChange = viewModel::setLibrarySort,
+                                    onSelectWorkspace = viewModel::selectWorkspaceFilter,
+                                    onSelectPlaylist = viewModel::selectPlaylistFilter,
+                                    onCreateWorkspace = viewModel::createWorkspace,
+                                    onCreatePlaylist = viewModel::createPlaylist,
+                                    onAddSongToPlaylist = viewModel::addSongToPlaylist,
+                                    onUploadClick = { audioPicker.launch("audio/*") },
+                                    onRefresh = {
+                                        viewModel.refreshLibrary(reset = true)
+                                        viewModel.refreshLibraryMeta()
+                                    },
+                                    onLoadMore = viewModel::loadMoreSongs,
+                                    onPlaySong = { song ->
+                                        viewModel.playSong(
+                                            songId = song.id,
+                                            title = song.title,
+                                            coverPath = song.coverPath,
+                                            caption = song.caption,
+                                            status = song.status,
+                                            seed = song.seed
+                                        )
+                                    },
+                                    onTogglePauseCurrent = viewModel.player::togglePlayPause,
+                                    onDownloadSong = { id, title, fmt -> viewModel.downloadSong(id, title, fmt) },
+                                    onShareSong = viewModel::shareSong,
+                                    onDismissDownload = viewModel::dismissDownloadBanner,
+                                    onRateSong = viewModel::toggleRating,
+                                    onDeleteSong = viewModel::deleteSong,
+                                    onOpenDetail = viewModel::openSongDetail,
+                                    onCloseDetail = viewModel::closeSongDetail,
+                                    onUpdateSongMeta = viewModel::updateSongMeta,
+                                    onFetchScore = viewModel::fetchScoreForDetail,
+                                    onUseAsCover = viewModel::useDetailAsCover,
+                                    onReuseInputs = viewModel::reuseInputsFromDetail,
+                                    onSavePromptFromDetail = { detail ->
+                                        viewModel.savePrompt(detail.title, detail.caption, detail.lyrics, detail.language.orEmpty(), "")
+                                    },
+                                    onRetake = viewModel::startRetake
+                                )
 
-                            2 -> PromptsScreen(
-                                ui = ui,
-                                onUsePrompt = { cap, lyr, lang -> viewModel.applyPrompt(cap, lyr, lang, jumpToCreate = true) },
-                                onDice = { viewModel.pickRandomPrompt(jumpToCreate = true) },
-                                onSavePrompt = viewModel::savePrompt,
-                                onUpdatePrompt = viewModel::updateSavedPrompt,
-                                onDeletePrompt = viewModel::deleteSavedPrompt
-                            )
+                                2 -> PromptsScreen(
+                                    ui = ui,
+                                    onUsePrompt = { cap, lyr, lang -> viewModel.applyPrompt(cap, lyr, lang, jumpToCreate = true) },
+                                    onDice = { viewModel.pickRandomPrompt(jumpToCreate = true) },
+                                    onSavePrompt = viewModel::savePrompt,
+                                    onUpdatePrompt = viewModel::updateSavedPrompt,
+                                    onDeletePrompt = viewModel::deleteSavedPrompt,
+                                    onToggleBeatBlock = viewModel::toggleBeatBlock,
+                                    onApplyHipHopPreset = { preset ->
+                                        viewModel.applyHipHopPreset(preset)
+                                        viewModel.selectTab(0)
+                                    },
+                                    onShuffleRecipe = { caption, bpm ->
+                                        viewModel.updateDraft { it.copy(caption = caption, bpm = bpm.toString()) }
+                                        viewModel.selectTab(0)
+                                    },
+                                    onApplyBpm = { bpm ->
+                                        viewModel.updateDraft { it.copy(bpm = bpm.toString()) }
+                                    }
+                                )
 
-                            else -> ConnectScreen(
-                                ui = ui,
-                                onSaveAndConnect = viewModel::saveConnection,
-                                onSelectFormat = viewModel::setDownloadFormat,
-                                onToggleAutoDownload = viewModel::setAutoDownload,
-                                onToggleAutoPlay = viewModel::setAutoPlay,
-                                onTogglePreferOffline = viewModel::setPreferOffline,
-                                onWakeServer = viewModel::wakeServer,
-                                onRefreshLogs = viewModel::refreshLogs,
-                                onUpdateHfToken = viewModel::updateHfToken,
-                                onSwitchSpaceMode = viewModel::switchSpaceMode,
-                                onRefreshQuota = { viewModel.refreshQuota(showToast = true) }
-                            )
+                                else -> ConnectScreen(
+                                    ui = ui,
+                                    onSaveAndConnect = viewModel::saveConnection,
+                                    onSelectFormat = viewModel::setDownloadFormat,
+                                    onToggleAutoDownload = viewModel::setAutoDownload,
+                                    onToggleAutoPlay = viewModel::setAutoPlay,
+                                    onTogglePreferOffline = viewModel::setPreferOffline,
+                                    onWakeServer = viewModel::wakeServer,
+                                    onRefreshLogs = viewModel::refreshLogs,
+                                    onUpdateHfToken = viewModel::updateHfToken,
+                                    onSwitchSpaceMode = viewModel::switchSpaceMode,
+                                    onRefreshQuota = { viewModel.refreshQuota(showToast = true) }
+                                )
+                            }
                         }
                     }
                 }
